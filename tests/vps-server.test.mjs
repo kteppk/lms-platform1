@@ -85,4 +85,33 @@ test('legacy direct subject join is denied, admin approval grants membership and
  const card=(await rpc(student,'listTeachers')).body.data.find(teacher=>teacher.id===t.body.user.uid);
  assert.deepEqual(card.subjectIds,[subject.body.data.id]);
  assert.deepEqual(card.subjectTitles,['Предмет по заявке']);
+
+ const subjectId=subject.body.data.id,teacherId=t.body.user.uid;
+ const lesson={kind:'lectures',subjectId,text:'Материал для проверки',files:[]};
+ const lecture=await rpc(t,'createMaterial',{...lesson,title:'Лекция преподавателя'});
+ assert.equal(lecture.status,200);
+ assert.equal((await rpc(other,'createMaterial',{...lesson,title:'Лекция другого преподавателя'})).status,200);
+ const quiz=await rpc(t,'createTest',{subjectId,title:'Тест преподавателя',timer:0,questions:[
+  {type:'choice',text:'Выберите первый вариант',options:['А','Б','В','Г'],correct:0}
+ ]});
+ assert.equal(quiz.status,200);
+ const scope={subjectId,teacherId};
+ for(const [role,viewer] of [['student',student],['teacher',t],['other teacher',other],['admin',admin]]){
+  const content=await rpc(viewer,'getSubjectContent',scope);
+  assert.equal(content.status,200,role+' can view the instructor’s subject');
+  assert.equal(content.body.data.subject.id,subjectId);
+  assert.equal(content.body.data.teacher.id,teacherId);
+  assert.deepEqual(content.body.data.lectures.map(row=>row.id),[lecture.body.data.id]);
+  assert.equal(content.body.data.tests[0].id,quiz.body.data.id);
+  assert.equal(content.body.data.tests[0].questionCount,1);
+  assert.equal('questions' in content.body.data.tests[0],false);
+ }
+ const anonymous=await api(new Request(origin+'/functions/v1/lms',{method:'POST',body:JSON.stringify({action:'getSubjectContent',data:scope})}));
+ assert.equal(anonymous.status,401);
+ assert.equal((await rpc(student,'getSubjectContent',{...scope,teacherId:admin.body.user.uid})).status,404);
+ assert.equal((await rpc(other,'startStudentTest',{testId:quiz.body.data.id})).status,403);
+ assert.equal((await rpc(admin,'startStudentTest',{testId:quiz.body.data.id})).status,403);
+ assert.equal((await rpc(student,'startStudentTest',{testId:quiz.body.data.id})).status,200);
+ await pg.query("update subjects set archived_at=now() where id=$1",[subjectId]);
+ assert.equal((await rpc(admin,'getSubjectContent',scope)).status,404);
 });

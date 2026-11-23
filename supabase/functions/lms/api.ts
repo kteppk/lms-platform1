@@ -197,8 +197,7 @@ async function listSubjectTeachers(db: SupabaseClient, actor: Actor, input: Inpu
   };
 }
 
-async function getSubjectContent(db: SupabaseClient, actor: Actor, input: Input) {
-  requireRole(actor, false);
+async function getSubjectContent(db: SupabaseClient, input: Input) {
   const subjectId = id(input.subjectId);
   const teacherId = id(input.teacherId);
   const instructor = await findInstructor(db, subjectId, teacherId);
@@ -581,7 +580,7 @@ export function createHandler(db: SupabaseClient, verify = verifyFirebase) {
           result=await dataOf(db.rpc('review_subject_join_request',{p_admin:actor.uid,p_request:id(input.requestId),p_approve:input.approve}));break;
         case "leaveSubject": result = await changeSubjectMembership(db, actor, input, false); break;
         case "listSubjectTeachers": result = await listSubjectTeachers(db, actor, input); break;
-        case "getSubjectContent": result = await getSubjectContent(db, actor, input); break;
+        case "getSubjectContent": result = await getSubjectContent(db, input); break;
         case "listMaterials": result = await listMaterials(db, actor, input); break;
         case "createMaterial": result = await createMaterial(db, actor, input); break;
         case "createUpload": result = await createUpload(db, actor, input); break;

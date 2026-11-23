@@ -105,7 +105,7 @@ async function checkChat(page,role,width){
   }
   await page.setViewportSize({width:1280,height:900});
   await menu.click();await page.getByRole('button',{name:'Обновить новости',exact:true}).waitFor();await page.keyboard.press('Escape');
-  if(['teacher','student'].includes(role)){
+  if(['teacher','student','admin'].includes(role)){
    await goTab(page,'teachers');await page.locator('.teacher-card').getByText('Предметов: 2 · Математика, Право',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Открыть профиль'}).click();
    if(role==='student'){
