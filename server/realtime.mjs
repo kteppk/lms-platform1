@@ -26,7 +26,9 @@ export function createRealtime({pool,authenticate,createListener,publicURL,onCha
  async function validate(){
   const hashes=[...new Set([...clients].filter(c=>c.uid).map(c=>c.sessionHash))];if(!hashes.length)return;
   const {rows}=await pool.query(`select s.token_hash,u.id,coalesce(r.role,'student') role from app_auth.sessions s join app_auth.users u on u.id=s.user_id
-   left join public.account_roles r on r.user_id=u.id where s.token_hash=any($1::text[]) and s.expires_at>now() and not u.disabled`,[hashes]);
+   left join public.account_roles r on r.user_id=u.id where s.token_hash=any($1::text[]) and s.expires_at>now()
+    and not u.disabled and u.roster_review_frozen_at is null
+    and (not u.needs_roster_birth_check or u.roster_birth_verified_at is not null)`,[hashes]);
   const active=new Map(rows.map(r=>[r.token_hash,r]));
   for(const c of [...clients])if(c.uid){const account=active.get(c.sessionHash);
    if(!account||account.id!==c.uid){frame(c,'session',{});close(c);}

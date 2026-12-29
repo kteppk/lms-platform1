@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Редактор локаций · Зачарованный край</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./assets/fonts/typography.css">
+  <link rel="stylesheet" href="./editor.css">
+  <script type="importmap">{"imports":{"three":"./vendor/build/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+  <script type="module" src="./AuthGuard.js"></script>
+</head>
+<body>
+  <p id="loading" class="loading" role="status">Проверяем доступ к редактору…</p>
+  <div id="editor" class="editor" hidden>
+    <header class="toolbar">
+      <div class="identity">
+        <span class="brand-mark" aria-hidden="true">◇</span>
+        <div><h1>Редактор локаций</h1><p>Зачарованный край</p></div>
+      </div>
+      <div class="documents">
+        <label for="map-name" class="visually-hidden">Название карты</label>
+        <input id="map-name" list="saved-levels" maxlength="64" autocomplete="off" placeholder="Название карты">
+        <datalist id="saved-levels"></datalist>
+        <button id="load-map" type="button">Открыть черновик</button>
+        <button id="save-map" type="button">Сохранить черновик</button>
+        <button id="open-world" type="button">Игровая карта</button>
+        <button id="publish-world" class="primary" type="button">Опубликовать</button>
+      </div>
+    </header>
+    <main class="workspace">
+      <section class="view" id="viewport" aria-label="Трёхмерная сцена">
+        <canvas id="world" tabindex="0" aria-label="Рабочая область редактора"></canvas>
+        <p id="view-mode" class="view-mode"></p>
+        <button id="center-view" class="center" type="button" title="Вернуть камеру к центру карты">К центру</button>
+        <div id="coordinates" class="coordinates"></div>
+        <div id="test-reticle" class="reticle" aria-hidden="true" hidden>+</div>
+      </section>
+      <aside class="panel">
+        <div class="panel-heading"><h2>Инструменты</h2><button id="new-map" type="button">Новая карта</button></div>
+        <button id="woodland-preset" class="preset-button" type="button">Пресет «Долина Золотых Дубов»</button>
+        <button id="expand-map" class="preset-button" type="button">Расширить границы</button>
+        <button id="import-fbx" class="preset-button" type="button">Импорт FBX</button>
+        <input id="fbx-file" type="file" accept=".fbx" hidden>
+        <div id="gui"></div>
+        <section id="npc-tool" class="npc-tool" hidden>
+          <label>Шаблон для установки <select id="npc-template"></select></label>
+          <label>NPC на карте <select id="npc-selection"></select></label>
+          <div class="npc-tool-actions"><button id="npc-move" type="button">Переместить</button><button id="npc-remove" type="button">Удалить</button></div>
+          <p id="npc-status" aria-live="polite"></p>
+          <fieldset id="npc-options" hidden></fieldset>
+        </section>
+        <section id="quest-tool" class="npc-tool quest-tool" hidden>
+          <label>Квесты карты <select id="quest-selection"></select></label>
+          <form id="quest-form">
+            <label>Название <input name="title" minlength="2" maxlength="64" required></label>
+            <label>Описание <textarea name="description" rows="3" minlength="2" maxlength="700" required></textarea></label>
+            <label>Тип цели <select name="type"><option value="kill">Убить монстров</option><option value="collect">Собрать предметы</option></select></label>
+            <label>Цель <select name="targetId" required></select></label>
+            <label>Количество <input name="requiredCount" type="number" min="1" max="999" value="1" required></label>
+            <fieldset>
+              <legend>Награда</legend>
+              <div class="quest-reward-numbers">
+                <label>Опыт <input name="xp" type="number" min="0" max="100000" value="0" required></label>
+                <label>Золото <input name="gold" type="number" min="0" max="100000" value="0" required></label>
+              </div>
+              <label>Предмет <select name="item"></select></label>
+              <label>Штук <input name="quantity" type="number" min="1" max="999" value="1" required></label>
+            </fieldset>
+            <div class="npc-tool-actions">
+              <button id="quest-apply" type="submit">Добавить квест</button>
+              <button id="quest-remove" type="button" hidden>Удалить квест</button>
+            </div>
+          </form>
+          <p id="quest-edit-status" role="status"></p>
+        </section>
+        <p id="tool-hint" class="hint"></p>
+        <div class="scene-metrics">
+          <div><span>Сетка</span><strong id="grid-metric">—</strong></div>
+          <div><span>Постройки</span><strong id="object-count">0</strong></div>
+          <div><span>Коллизии</span><strong id="collision-count">0</strong></div>
+          <div><span>Растительность</span><strong id="foliage-count">0</strong></div>
+          <div><span>Точки появления</span><strong id="spawn-count">0</strong></div>
+          <div><span>NPC</span><strong id="npc-count">0</strong></div>
+        </div>
+        <a class="back-link" href="/admin.html">← Кабинет администрации</a>
+      </aside>
+    </main>
+    <footer class="status-bar">
+      <p id="status" role="status" aria-live="polite"></p>
+      <p class="camera-hint"><kbd>WASD</kbd> камера <kbd>Shift</kbd> быстрее <span>ПКМ — поворот · колесо — масштаб</span></p>
+    </footer>
+  </div>
+  <dialog id="grid-dialog">
+    <form id="grid-form">
+      <h2>Новая карта</h2>
+      <label>Сторона мира <input name="size" type="number" value="128" min="32" max="8192" step="1" required></label>
+      <label>Делений на сторону <input name="segments" type="number" value="64" min="16" max="256" step="1" required></label>
+      <div class="dialog-actions">
+        <button id="cancel-grid" type="button">Отмена</button>
+        <button class="primary" type="submit">Создать</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="expand-dialog">
+    <form id="expand-form">
+      <h2>Расширить границы</h2>
+      <label>Новая сторона карты <input id="expand-size" name="size" type="number" step="1" required></label>
+      <p id="expand-preview" class="hint" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button id="cancel-expand" type="button">Отмена</button>
+        <button class="primary" type="submit">Расширить</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

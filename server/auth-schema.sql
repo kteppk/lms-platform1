@@ -7,7 +7,11 @@ create table if not exists app_auth.users(
 create unique index if not exists auth_email on app_auth.users(lower(email));
 alter table app_auth.users
   add column if not exists privacy_policy_version text,
-  add column if not exists privacy_acknowledged_at timestamptz;
+  add column if not exists privacy_acknowledged_at timestamptz,
+  add column if not exists roster_review_frozen_at timestamptz,
+  add column if not exists needs_roster_birth_check boolean not null default false,
+  add column if not exists roster_birth_attempts smallint not null default 0 check (roster_birth_attempts between 0 and 3),
+  add column if not exists roster_birth_verified_at timestamptz;
 create table if not exists app_auth.sessions(
  token_hash text primary key,user_id text not null references app_auth.users(id) on delete cascade,
  expires_at timestamptz not null,persistent boolean not null,last_auth_at timestamptz not null default now(),created_at timestamptz not null default now()

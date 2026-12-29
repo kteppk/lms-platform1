@@ -11,7 +11,7 @@ const screenshots = process.env.LMS_SCREENSHOTS;
 const root = path.resolve(__dirname, '..');
 const assets = new Set(['index.html', 'student.html', 'teacher.html', 'admin.html', 'student.js',
   'schedule.js', 'schedule.css', 'firebase-config.js', 'portal.js', 'portal.css', 'mobile-nav.js', 'mobile-nav.css',
-  'subjects.css', 'assessment.css', 'gradebook.js', 'results-export.js', 'theme.css', 'connection.js', 'action-menu.js', 'account-tools.js', 'release.js', 'news.js', 'subject-search.js', 'subscriptions.js', 'name-fields.mjs', 'supabase/functions/_shared/name-rules.mjs']);
+  'subjects.css', 'assessment.css', 'gradebook.js', 'results-export.js', 'theme.css', 'cabinet-learning.css', 'connection.js', 'action-menu.js', 'account-tools.js', 'release.js', 'news.js', 'subject-search.js', 'subscriptions.js', 'name-fields.mjs', 'supabase/functions/_shared/name-rules.mjs']);
 
 function fixtures(role) {
   let active = null;
@@ -121,6 +121,7 @@ async function verify(page, role) {
     assert.equal(await page.locator('#mobileMore').getAttribute('aria-expanded'), 'true');
     assert.equal(await page.locator('#mobileMenu [data-mobile-tab]').count(), await page.locator('main > .tabs [data-tab]').count());
     await page.locator('#mobileMenu [data-mobile-tab="profile"]').click();
+    await page.locator('#editProfileName summary').click();
     await page.locator('#profileFirstName').waitFor();
     assert.equal(await page.locator('#mobileMenu').isVisible(), false);
     assert.equal(await page.locator('#mobileMore').getAttribute('aria-expanded'), 'false');
@@ -149,10 +150,10 @@ async function verify(page, role) {
   }
 
   const sections = await page.locator('main > .tabs [data-tab]').evaluateAll(nodes => nodes.map(n => n.dataset.tab));
-  const ready = { home: '.news-feed', subjects: '.subject-card', lectures: role === 'student' ? '#content .item' : '#lectureTitle',
+  const ready = { home: '.news-feed', subjects: '.subject-card', lectures: role === 'student' ? '#content .item' : '#materialFilter',
     tests: role === 'student' ? '#content .item' : '#testTitle',
-    students: '#studentsList', journal: '#gradeRows h3', results: '#gradeRows h3', teachers: '.teacher-card',
-    schedule: '#scheduleGroupSelect', notifications: '.notice-card', profile: '#profileFirstName', accounts: '.table-wrap tbody tr', announcements: '#newsTitle', people: '.people-search', help: '.help-answers' };
+    students: '#studentsList', journal: '#gradeRows h3', results: '.learning-result-toggle', teachers: '.teacher-card',
+    schedule: '#scheduleGroupSelect', notifications: '.notice-card', profile: '#editProfileName summary', accounts: '.table-wrap tbody tr', announcements: '#newsTitle', people: '.people-search', help: '.help-answers' };
   for (const tab of sections) {
     await choose(page, tab);
     await page.locator(ready[tab]).first().waitFor();
@@ -195,7 +196,7 @@ async function verify(page, role) {
   assert.equal(await page.locator('#mobileNavigation').isVisible(), false);
   assert.equal(await page.locator('main > .tabs').isVisible(), true);
   await page.locator('main > .tabs [data-tab="profile"]').click();
-  await page.locator('#profileFirstName').waitFor();
+  await page.locator('#editProfileName summary').waitFor();
   assert.equal(await page.locator('main > .tabs .active').getAttribute('data-tab'), 'profile');
   console.log('PASS ' + role + ': eight screen sizes, all sections, focus/Escape/backdrop, desktop resize, touch targets' + (role === 'student' ? ', same attempt/answers/deadline' : ''));
 }
@@ -213,7 +214,7 @@ async function main() {
   }
   let browser;
   try {
-    browser = await chromium.launch({ channel: 'chrome', headless: true });
+    browser = await chromium.launch({ ...require('./browser-options.cjs'), headless: true });
     for (const role of ['student', 'teacher', 'admin']) {
       const { page, context, errors } = await prepare(browser, role);
       await verify(page, role);

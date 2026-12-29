@@ -55,13 +55,13 @@ module.exports=async function verifyCommunity({teacher,student,other,admin,roleS
   assert.equal(p.documents.length,1);assert.equal(p.experience_years,12);assert.ok(p.avatarUrl);
   assert.equal((await rpc(other,'deleteTeacherDocument',{teacherId:uid,id:p.documents[0].id})).code,'permission-denied');
   await nav(student,'teachers');
-  await student.locator('.teacher-card').filter({has:student.getByRole('heading',{name:p.name,exact:true})}).getByRole('button',{name:'Открыть профиль',exact:true}).click();
+  await student.locator('a.teacher-card').filter({has:student.getByRole('heading',{name:p.name,exact:true})}).click();
   await student.getByText('Учебный профиль проверки '+stamp,{exact:true}).waitFor();
   await student.getByText('Тестовый университет · Экономика · 2010',{exact:true}).waitFor();
-  const url=await student.getByRole('link',{name:'Открыть PDF / скачать',exact:true}).getAttribute('href');
+  const url=await student.getByRole('link',{name:'Открыть PDF',exact:true}).getAttribute('href');
   const file=await fetch(url);assert.equal(file.status,200);assert.match(await file.text(),/^%PDF-1.4/);
   assert.equal(await student.getByRole('button',{name:'Редактировать профиль',exact:true}).count(),0);
-  assert.equal(await student.locator('.profile-heading img.avatar').evaluate(async img=>{if(!img.complete)await new Promise(r=>{img.onload=r;img.onerror=r});return img.naturalWidth>0;}),true);
+  assert.equal(await student.locator('.teacher-profile-portrait img').evaluate(async img=>{await img.decode();return img.naturalWidth>0;}),true);
   console.log('PASS teacher profile, avatar, education/experience, diploma upload/download, student view and document ownership');
 
   await require('./schedule-browser.cjs')({admin,teacher,student,stamp,screenshotDir});

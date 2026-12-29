@@ -1,6 +1,7 @@
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
 import {createPresenceHistory,historyWindow,mergeSample} from '../server/presence-history.mjs';
-let db,pool,time,view,history,changes=0;const initial=Date.parse('2026-11-20T03:10:00Z');
+// The database expires samples against its own clock. Keep the fixture within retention.
+let db,pool,time,view,history,changes=0;const initial=Math.floor(Date.now()/3600000)*3600000-50*60000;
 before(async()=>{db=new PGlite();await db.exec('create role anon;create role authenticated;create role service_role;create role lms_backend;');await db.exec(await fs.readFile('server/presence-schema.sql','utf8'));pool={query:(...a)=>db.query(...a)};time=initial;view={available:true,accounts:2,roles:{student:1,teacher:0,curator:0,admin:1},guestConnections:1};history=createPresenceHistory({pool,getPresence:()=>view,now:()=>time,onSample:()=>changes++,flushMs:3600000});});
 after(async()=>{await history?.close();await db?.close();});
 test('fixed windows bound data volume and reject arbitrary periods',()=>{

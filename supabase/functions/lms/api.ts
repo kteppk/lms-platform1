@@ -5,13 +5,14 @@ const project = "students-70392";
 const firebaseKeys = createRemoteJWKSet(new URL(
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
 ));
-import { ApiError, dataOf, id, idPattern, invalid, missing, record, text } from "./shared.ts";
+import { ApiError, dataOf, id, idPattern, invalid, missing, record, requireAdmin, text } from "./shared.ts";
 import type { Actor, Identity, Input } from "./shared.ts";
 import { communityAction } from "./community.ts";
 import { resultsAction } from "./results.ts";
 import { namePayload, profileNameColumns, validatedNames } from './names.ts';
 import { fullName } from '../_shared/name-rules.mjs';
 import { ownAvatar } from './people.ts';
+import { activityAction, auditKind, sectionAuditCode, writePlatformAudit } from './activity.ts';
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -40,6 +41,11 @@ const uploads = {
 
 type Kind = "lectures" | "books";
 type ContentScope = { teacherId?: string; subjectId?: string | null };
+const materialColumns = "id,kind,title,teacher_id,teacher_name,body,author,files,created_at,subject_id,attachment_details,revision";
+type MaterialRow = {
+  id: string; kind: Kind; title: string; teacher_id: string; teacher_name: string; body: string; author: string | null;
+  files: string[]; created_at: string; subject_id: string | null; attachment_details: AttachmentDetails[] | null; revision: number;
+};
 type AttachmentDetails = { name: string; mime: string };
 type Question = { type: "text" | "photo"; text: string } |
   { type: "choice"; text: string; options: string[]; correct: number };
@@ -62,6 +68,15 @@ function requireRole(actor: Actor, teacher: boolean) {
 function materialKind(value: unknown): Kind {
   if (value !== "lectures" && value !== "books") invalid("Неизвестный тип материала.");
   return value;
+}
+
+function contentRevision(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value >= 2147483647) invalid('Откройте редактор заново.');
+  return value;
+}
+
+function contentConflict(): never {
+  throw new ApiError(409,'conflict','Запись изменилась. Откройте её заново.');
 }
 
 export async function verifyFirebase(token: string): Promise<Identity> {
@@ -139,14 +154,19 @@ async function publishingSubject(db: SupabaseClient, actor: Actor, value: unknow
 }
 
 async function listSubjects(db: SupabaseClient, actor: Actor) {
-  const rows = (await dataOf(db.from("subjects").select("id,title,description,created_by,subject_teachers(teacher_id)")
+  const rows = (await dataOf(db.from("subjects").select("id,title,description,revision,created_by,subject_teachers(teacher_id)")
     .is("archived_at", null).order("title"))) ?? [];
   const instructors = (await dataOf(db.from("subject_instructors").select("subject_id,teacher_id"))) ?? [];
+  const myGroup = actor.role==='student'||actor.role==='curator'
+    ? new Set<string>((await dataOf(db.rpc('my_group_subject_ids',{p_user_id:actor.uid})))??[])
+    : null;
   const requests=actor.teacher?(await dataOf(db.from('subject_join_requests').select('subject_id,status').eq('teacher_id',actor.uid).eq('status','pending')))??[]:[];
-  return rows.map(({ id, title, description, created_by, subject_teachers }) => ({
+  return rows.map(({ id, title, description, revision, created_by, subject_teachers }) => ({
     id, title, description, teacherCount: instructors.filter(i => i.subject_id === id).length,
+    ...(myGroup?.has(id)?{forMyGroup:true}:{}),
+    ...(actor.role==='admin'?{revision,canEdit:true}:{}),
     ...(actor.teacher ? {
-      canEdit: created_by === actor.uid,
+      canEdit: actor.role==='admin'||created_by === actor.uid,
       joined: subject_teachers.some(({ teacher_id }) => teacher_id === actor.uid),
       joinRequested: requests.some(r=>r.subject_id===id),
     } : {}),
@@ -154,8 +174,8 @@ async function listSubjects(db: SupabaseClient, actor: Actor) {
 }
 
 async function saveSubject(db: SupabaseClient, actor: Actor, input: Input) {
-  requireRole(actor, true);
-  const title = text(input.title, 120, "Название предмета");
+  if (input.subjectId == null || actor.role!=='admin') requireRole(actor, true);
+  const title = text(input.title, 200, "Название предмета");
   const description = text(input.description ?? "", 1000, "Описание предмета", true);
   if (input.subjectId == null) {
     const subjectId = await dataOf(db.rpc("create_subject", {
@@ -163,13 +183,18 @@ async function saveSubject(db: SupabaseClient, actor: Actor, input: Input) {
     }));
     return { id: subjectId };
   }
-  return await updateOwnSubject(db, actor, id(input.subjectId), { title, description });
+  return await updateSubject(db, actor, id(input.subjectId), { title, description }, input.revision);
 }
 
-async function updateOwnSubject(db: SupabaseClient, actor: Actor, subjectId: string, fields: Input) {
-  requireRole(actor, true);
-  const subject = await dataOf(db.from("subjects").update(fields)
-    .eq("id", subjectId).eq("created_by", actor.uid).is("archived_at", null).select("id").maybeSingle());
+async function updateSubject(db: SupabaseClient, actor: Actor, subjectId: string, fields: Input, revision?: unknown) {
+  const query = db.from("subjects").update(fields).eq("id", subjectId).is("archived_at", null);
+  if (actor.role!=='admin') {
+    requireRole(actor, true);
+    query.eq("created_by", actor.uid);
+  }
+  if (revision!==undefined) query.eq("revision",contentRevision(revision));
+  const subject = await dataOf(query.select("id").maybeSingle());
+  if (!subject && revision!==undefined) contentConflict();
   if (!subject) missing("Предмет недоступен для изменений.");
   return subject;
 }
@@ -178,15 +203,14 @@ async function changeSubjectMembership(db: SupabaseClient, actor: Actor, input: 
   requireRole(actor, true);
   const subjectId = id(input.subjectId);
   if (join) {
-    throw new ApiError(403,'approval-required','Присоединение возможно после одобрения заявки администратором. Обновите страницу.');
+    throw new ApiError(403,'approval-required','Подайте заявку преподавателям, которые уже ведут предмет.');
   } else {
     await dataOf(db.from("subject_teachers").delete().eq("subject_id", subjectId).eq("teacher_id", actor.uid));
   }
   return null;
 }
 
-async function listSubjectTeachers(db: SupabaseClient, actor: Actor, input: Input) {
-  requireRole(actor, false);
+async function listSubjectTeachers(db: SupabaseClient, input: Input) {
   const subjectId = id(input.subjectId);
   const subject = await activeSubject(db, subjectId);
   const rows = (await dataOf(db.from("subject_instructors").select("teacher_id,teacher_name")
@@ -222,12 +246,7 @@ async function getAttempt(db: SupabaseClient, actor: Actor, attemptId: string) {
 async function createUpload(db: SupabaseClient, actor: Actor, input: Input) {
   const kind = input.kind === "photo" ? "photo" : materialKind(input.kind);
   requireRole(actor, kind !== "photo");
-  const config = uploads[kind];
-  if (typeof input.mime !== "string" || !config.types.includes(input.mime)) invalid("Этот тип файла не поддерживается.");
-  if (typeof input.size !== "number" || !Number.isSafeInteger(input.size) ||
-      input.size < 1 || input.size > config.maxBytes) {
-    invalid(`Файл должен быть не больше ${config.maxBytes / 1024 / 1024} МБ.`);
-  }
+  const config = uploadConfig(kind,input);
 
   let folder = actor.uid + "/";
   if (kind === "photo") {
@@ -242,28 +261,98 @@ async function createUpload(db: SupabaseClient, actor: Actor, input: Input) {
   }
 
   const path = folder + crypto.randomUUID();
-  const grant = await dataOf(db.storage.from(config.bucket).createSignedUploadUrl(path));
+  return await signUpload(db,config.bucket,path);
+}
+
+function uploadConfig(kind: Kind | 'photo',input: Input) {
+  const config = uploads[kind];
+  if (typeof input.mime !== "string" || !config.types.includes(input.mime)) invalid("Этот тип файла не поддерживается.");
+  if (typeof input.size !== "number" || !Number.isSafeInteger(input.size) || input.size<1 || input.size>config.maxBytes) {
+    invalid(`Файл должен быть не больше ${config.maxBytes / 1024 / 1024} МБ.`);
+  }
+  return config;
+}
+
+async function signUpload(db: SupabaseClient,bucket: string,path: string) {
+  const grant = await dataOf(db.storage.from(bucket).createSignedUploadUrl(path));
   if (!grant) throw new Error("Missing upload URL");
   return { path, url: storagePath(grant.signedUrl) };
 }
 
 async function listMaterials(db: SupabaseClient, actor: Actor, input: Input) {
+  if (input.catalog === true) return listStudentMaterials(db, actor);
   const kind = materialKind(input.kind);
   const mine = input.mine === true;
   if (mine) requireRole(actor, true);
   return await readMaterials(db, kind, mine ? { teacherId: actor.uid } : { subjectId: null }, mine);
 }
 
+async function listStudentMaterials(db: SupabaseClient, actor: Actor) {
+  requireRole(actor, false);
+  const materials = [];
+  const pageSize = 400;
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = (await dataOf(db.from('student_material_catalog')
+      .select('id,kind,title,subject_id,subject_title,has_file')
+      .order('created_at', { ascending: false }).order('id')
+      .range(offset, offset + pageSize - 1))) ?? [];
+    materials.push(...rows.map(row => ({
+      id: row.id, kind: row.kind, title: row.title, subjectId: row.subject_id,
+      subjectTitle: row.subject_title, hasDownload: row.kind === 'books' && row.has_file,
+    })));
+    if (rows.length < pageSize) return materials;
+  }
+}
+
 async function readMaterials(db: SupabaseClient, kind: Kind, scope: ContentScope, mine: boolean) {
   let query = db.from("materials")
-    .select("id,title,teacher_name,body,author,files,created_at,subject_id,attachment_details")
+    .select(materialColumns)
     .eq("kind", kind);
   if (scope.teacherId) query = query.eq("teacher_id", scope.teacherId);
   if (scope.subjectId === null) query = query.is("subject_id", null);
   if (scope.subjectId) query = query.eq("subject_id", scope.subjectId);
   const rows = (await dataOf(query.order("created_at", { ascending: false }))) ?? [];
+  return materialData(db, kind, rows);
+}
 
-  const paths = [...new Set(rows.flatMap((row) => row.files as string[]))];
+async function getMaterial(db: SupabaseClient, actor: Actor, input: Input) {
+  const row = await dataOf(db.from("materials").select(materialColumns).eq("id", id(input.materialId)).maybeSingle());
+  if (!row) missing("Материал недоступен или удалён.");
+  let subject = null;
+  if (row.subject_id) {
+    if (actor.role==='admin'||actor.teacher&&row.teacher_id===actor.uid) {
+      subject = await dataOf(db.from("subjects").select("id,title")
+        .eq("id", row.subject_id).is("archived_at", null).maybeSingle());
+    } else {
+      if (!await findInstructor(db, row.subject_id, row.teacher_id)) missing("Материал больше недоступен.");
+      subject = await activeSubject(db, row.subject_id);
+    }
+  }
+  const kind = materialKind(row.kind);
+  const [material] = await materialData(db, kind, [row]);
+  return { ...material, kind, teacherId: row.teacher_id, subject,
+    ...(actor.teacher&&row.teacher_id===actor.uid?{revision:row.revision}:{}),
+    ...(actor.role==='admin'?{revision:row.revision,editFiles:row.files.map((_,i)=>row.attachment_details?.[i]?.name||`Файл ${i+1}`)}:{})
+  };
+}
+
+async function editOwnMaterial(db: SupabaseClient, actor: Actor, input: Input) {
+  requireRole(actor, true);
+  const materialId=id(input.materialId),revision=contentRevision(input.revision);
+  const own=()=>db.from("materials");
+  const row=await dataOf(own().select("kind,files,revision").eq("id",materialId).eq("teacher_id",actor.uid).maybeSingle());
+  if(!row)missing("Материал недоступен для редактирования.");
+  if(row.revision!==revision)contentConflict();
+  const title=text(input.title,300,"Название");
+  const body=text(input.body??"",100000,"Текст материала",row.kind==="books"||row.files.length>0);
+  const saved=await dataOf(own().update({title,body}).eq("id",materialId)
+    .eq("teacher_id",actor.uid).eq("revision",revision).select("id").maybeSingle());
+  if(!saved)contentConflict();
+  return saved;
+}
+
+async function materialData(db: SupabaseClient, kind: Kind, rows: MaterialRow[]) {
+  const paths = [...new Set(rows.flatMap((row) => row.files))];
   const links = new Map<string, string>();
   if (paths.length) {
     const signed = await dataOf(db.storage.from(uploads[kind].bucket).createSignedUrls(paths, 3600));
@@ -272,8 +361,8 @@ async function readMaterials(db: SupabaseClient, kind: Kind, scope: ContentScope
     }
   }
   return rows.map((row) => {
-    const details = row.attachment_details as AttachmentDetails[];
-    const attachments = (row.files as string[]).flatMap((path, index) => {
+    const details = row.attachment_details ?? [];
+    const attachments = row.files.flatMap((path, index) => {
       const url = links.get(path);
       if (!url) return [];
       const name = details[index]?.name || "";
@@ -329,8 +418,82 @@ async function createMaterial(db: SupabaseClient, actor: Actor, input: Input) {
   }).select("id").single());
 }
 
+async function listManagedMaterials(db: SupabaseClient,actor: Actor,input: Input) {
+  requireAdmin(actor);
+  const offset=input.offset??0;
+  if(typeof offset!=='number'||!Number.isSafeInteger(offset)||offset<0||offset>100000)invalid('Некорректная страница.');
+  const search=text(input.search??'',120,'Поиск',true).replace(/[\\%_]/g,character=>'\\'+character);
+  const query=db.from("materials").select("id,kind,title,teacher_name,subject_id,revision").order("created_at",{ascending:false})
+    .order("id",{ascending:false});
+  if(search)query.ilike("title","%"+search+"%");
+  if(input.subjectId)query.eq("subject_id",id(input.subjectId));
+  const rows=(await dataOf(query.range(offset,offset+25)))??[];
+  return {rows:rows.slice(0,25),hasMore:rows.length>25};
+}
+
+const editUploadPrefix=(uid: string,materialId: string)=>uid+'/material-edit/'+materialId+'/';
+
+async function createMaterialEditUpload(db: SupabaseClient,actor: Actor,input: Input) {
+  requireAdmin(actor);
+  const materialId=id(input.materialId),revision=contentRevision(input.revision);
+  const row=await dataOf(db.from("materials").select("kind,revision").eq("id",materialId).maybeSingle());
+  if(!row||row.revision!==revision)contentConflict();
+  const kind=materialKind(row.kind),config=uploadConfig(kind,input);
+  return await signUpload(db,config.bucket,editUploadPrefix(actor.uid,materialId)+crypto.randomUUID());
+}
+
+async function removeUnusedMaterialFiles(db: SupabaseClient,kind: Kind,paths: string[]) {
+  if(!paths.length)return;
+  const references=await dataOf(db.from("materials").select("files").eq("kind",kind).overlaps("files",paths));
+  const used=new Set((references??[]).flatMap(row=>row.files as string[]));
+  const unused=paths.filter(path=>!used.has(path));
+  if(unused.length)await dataOf(db.storage.from(uploads[kind].bucket).remove(unused));
+}
+
+async function discardMaterialEditUploads(db: SupabaseClient,actor: Actor,input: Input) {
+  requireAdmin(actor);
+  const kind=materialKind(input.kind),prefix=editUploadPrefix(actor.uid,id(input.materialId));
+  if(!Array.isArray(input.paths)||input.paths.length>20||input.paths.some(path=>!ownedPath(path,prefix)))invalid('Некорректные вложения.');
+  await removeUnusedMaterialFiles(db,kind,input.paths);
+  return null;
+}
+
+async function editMaterial(db: SupabaseClient,actor: Actor,input: Input) {
+  requireAdmin(actor);
+  const materialId=id(input.materialId),revision=contentRevision(input.revision);
+  const row=await dataOf(db.from("materials").select(materialColumns).eq("id",materialId).maybeSingle()) as MaterialRow | null;
+  if(!row||row.revision!==revision)contentConflict();
+  const kind=materialKind(row.kind),keep=input.keepFiles,newFiles=input.newFiles;
+  const limit=kind==='books'?1:20;
+  if(!Array.isArray(keep)||!Array.isArray(newFiles)||keep.length+newFiles.length>limit||
+      keep.some(index=>!Number.isSafeInteger(index)||index<0||index>=row.files.length)||new Set(keep).size!==keep.length) {
+    invalid(`Можно сохранить не более ${limit} вложений.`);
+  }
+  const title=text(input.title,300,'Название');
+  const author=kind==='books'?text(input.author??'',300,'Автор',true):row.author;
+  const body=text(input.body??'',100000,kind==='books'?'Описание':'Текст материала',kind==='books'||keep.length+newFiles.length>0);
+  const bucket=db.storage.from(uploads[kind].bucket),prefix=editUploadPrefix(actor.uid,materialId);
+  const seen=new Set(row.files);
+  const added=await Promise.all(newFiles.map(async value=>{
+    const {path,name}=record(value);
+    if(!ownedPath(path,prefix)||seen.has(path))invalid('Некорректное вложение.');
+    seen.add(path);
+    const info=await dataOf(bucket.info(path));
+    if(!info||!uploads[kind].types.includes(info.contentType??''))invalid('Вложение ещё не загружено или недоступно.');
+    return {path,detail:{name:text(name,255,'Имя файла',true),mime:info.contentType}};
+  }));
+  const files=[...keep.map(index=>row.files[index]),...added.map(file=>file.path)];
+  const details=[...keep.map(index=>row.attachment_details?.[index]??{name:'',mime:''}),...added.map(file=>file.detail)];
+  const saved=await dataOf(db.from("materials").update({title,body,author,files,attachment_details:details})
+    .eq("id",materialId).eq("revision",revision).select("id").maybeSingle());
+  if(!saved)contentConflict();
+  await removeUnusedMaterialFiles(db,kind,row.files.filter(path=>!files.includes(path)))
+    .catch(()=>console.error('Could not clean up replaced material files'));
+  return saved;
+}
+
 async function deleteItem(db: SupabaseClient, actor: Actor, input: Input) {
-  requireRole(actor, true);
+  if(actor.role!=='admin'||input.kind==='tests')requireRole(actor,true);
   const itemId = id(input.id);
   if (input.kind === "tests") {
     await dataOf(db.from("tests").update({ archived_at: new Date().toISOString() })
@@ -338,16 +501,12 @@ async function deleteItem(db: SupabaseClient, actor: Actor, input: Input) {
     return null;
   }
   const kind = materialKind(input.kind);
-  const item = await dataOf(db.from("materials").delete().eq("kind", kind)
-    .eq("id", itemId).eq("teacher_id", actor.uid).select("files").maybeSingle());
-  if (item?.files.length) {
-    // A file can be referenced by another material from the same author.
-    const shared = await dataOf(db.from("materials").select("files").eq("kind", kind)
-      .eq("teacher_id", actor.uid).overlaps("files", item.files));
-    const used = new Set((shared ?? []).flatMap((row) => row.files as string[]));
-    const unused = (item.files as string[]).filter((path) => !used.has(path));
-    if (unused.length) await dataOf(db.storage.from(uploads[kind].bucket).remove(unused));
-  }
+  const query=db.from("materials").delete().eq("kind",kind).eq("id",itemId);
+  if(actor.role!=='admin')query.eq("teacher_id",actor.uid);
+  if(input.revision!==undefined)query.eq("revision",contentRevision(input.revision));
+  const item=await dataOf(query.select("files").maybeSingle());
+  if(!item&&input.revision!==undefined)contentConflict();
+  if(item)await removeUnusedMaterialFiles(db,kind,item.files).catch(()=>console.error('Could not clean up deleted material files'));
   return null;
 }
 
@@ -359,7 +518,15 @@ function testSummary(test: Test) {
   };
 }
 
-async function createTest(db: SupabaseClient, actor: Actor, input: Input) {
+async function getOwnTest(db: SupabaseClient, actor: Actor, input: Input) {
+  requireRole(actor, true);
+  const row = await dataOf(db.from("tests").select("id,title,timer,questions,subject_id,revision")
+    .eq("id", id(input.testId)).eq("teacher_id", actor.uid).is("archived_at", null).maybeSingle());
+  if (!row) missing("Тест недоступен для редактирования.");
+  return row;
+}
+
+async function saveTest(db: SupabaseClient, actor: Actor, input: Input, editing = false) {
   requireRole(actor, true);
   const subjectId = await publishingSubject(db, actor, input.subjectId);
   const title = text(input.title, 200, "Название теста");
@@ -380,9 +547,16 @@ async function createTest(db: SupabaseClient, actor: Actor, input: Input) {
     }
     return { type, text: cleanText, options: options.map((option) => text(option, 500, "Вариант ответа")), correct };
   });
-  return await dataOf(db.from("tests").insert({
-    title, timer, questions: clean, teacher_id: actor.uid, teacher_name: actor.name, subject_id: subjectId,
+  const fields = { title, timer, questions: clean, subject_id: subjectId };
+  if (!editing) return await dataOf(db.from("tests").insert({
+    ...fields, teacher_id: actor.uid, teacher_name: actor.name,
   }).select("id").single());
+  const requestedRevision = contentRevision(input.revision);
+  const saved = await dataOf(db.from("tests").update({ ...fields, revision: requestedRevision + 1 })
+    .eq("id", id(input.testId)).eq("teacher_id", actor.uid).is("archived_at", null)
+    .eq("revision", requestedRevision).select("id").maybeSingle());
+  if (!saved) contentConflict();
+  return saved;
 }
 
 async function listTests(db: SupabaseClient, actor: Actor, mine: boolean) {
@@ -545,13 +719,14 @@ async function reviewResult(db: SupabaseClient, actor: Actor, input: Input) {
 }
 
 function response(body: unknown, status = 200) {
-  return Response.json(body, { status, headers: cors });
+  return Response.json(body, { status, headers: { ...cors, 'Cache-Control': 'no-store' } });
 }
 
 export function createHandler(db: SupabaseClient, verify = verifyFirebase) {
   return async (request: Request) => {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "POST") return response({ error: "Используйте POST." }, 405);
+    let actor: Actor | undefined;
     try {
       const token = request.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
       if (!token) throw new ApiError(401, "unauthenticated", "Войдите в аккаунт Firebase.");
@@ -562,30 +737,40 @@ export function createHandler(db: SupabaseClient, verify = verifyFirebase) {
       try { parsed = JSON.parse(body); } catch { invalid("Некорректный JSON."); }
       const { action, data } = record(parsed);
       const input = record(data ?? {});
-      const actor = await getActor(db, identity, action === "profile" ? input.nameFields ?? input.name ?? "" : undefined);
+      actor = await getActor(db, identity, action === "profile" ? input.nameFields ?? input.name ?? "" : undefined);
+      let auditAction = action;
       let result;
       switch (action) {
+        case 'openPlatformSection': auditAction = sectionAuditCode(actor,input.section); result = null; break;
         case "profile": result = { uid: actor.uid, name: actor.name, email: actor.email, role: actor.role, canTeach: actor.teacher, noPatronymic: actor.noPatronymic,...actor.nameData,...await ownAvatar(db,actor.uid) }; break;
         case "listSubjects": result = await listSubjects(db, actor); break;
         case "saveSubject": result = await saveSubject(db, actor, input); break;
         case "deleteSubject":
-          result = await updateOwnSubject(db, actor, id(input.subjectId), { archived_at: new Date().toISOString() });
+          result = await updateSubject(db, actor, id(input.subjectId), { archived_at: new Date().toISOString() }, input.revision);
           break;
         case "joinSubject": result = await changeSubjectMembership(db, actor, input, true); break;
         case "requestSubjectJoin": requireRole(actor,true); result=await dataOf(db.rpc('request_subject_join',{p_teacher:actor.uid,p_subject:id(input.subjectId)}));break;
         case "listSubjectJoinRequests": result=await dataOf(db.rpc('list_subject_join_requests',{p_actor:actor.uid}));break;
         case "reviewSubjectJoinRequest":
-          if(actor.role!=='admin')throw new ApiError(403,'permission-denied','Заявки одобряет только администратор.');
+          if(actor.role!=='admin')requireRole(actor,true);
           if(typeof input.approve!=='boolean')invalid('Выберите решение.');
           result=await dataOf(db.rpc('review_subject_join_request',{p_admin:actor.uid,p_request:id(input.requestId),p_approve:input.approve}));break;
         case "leaveSubject": result = await changeSubjectMembership(db, actor, input, false); break;
-        case "listSubjectTeachers": result = await listSubjectTeachers(db, actor, input); break;
+        case "listSubjectTeachers": result = await listSubjectTeachers(db, input); break;
         case "getSubjectContent": result = await getSubjectContent(db, input); break;
         case "listMaterials": result = await listMaterials(db, actor, input); break;
+        case "getMaterial": result = await getMaterial(db, actor, input); break;
+        case "listManagedMaterials": result = await listManagedMaterials(db,actor,input); break;
+        case "editOwnMaterial": result = await editOwnMaterial(db,actor,input); break;
+        case "editMaterial": result = await editMaterial(db,actor,input); break;
+        case "createMaterialEditUpload": result = await createMaterialEditUpload(db,actor,input); break;
+        case "discardMaterialEditUploads": result = await discardMaterialEditUploads(db,actor,input); break;
         case "createMaterial": result = await createMaterial(db, actor, input); break;
         case "createUpload": result = await createUpload(db, actor, input); break;
         case "deleteItem": result = await deleteItem(db, actor, input); break;
-        case "createTest": result = await createTest(db, actor, input); break;
+        case "createTest": result = await saveTest(db, actor, input); break;
+        case "getOwnTest": result = await getOwnTest(db, actor, input); break;
+        case "editOwnTest": result = await saveTest(db, actor, input, true); break;
         case "listStudentTests": result = await listTests(db, actor, false); break;
         case "listTeacherTests": result = await listTests(db, actor, true); break;
         case "startStudentTest": result = await startStudentTest(db, actor, input); break;
@@ -601,13 +786,20 @@ export function createHandler(db: SupabaseClient, verify = verifyFirebase) {
           result = await dataOf(db.from("student_profiles").select("name,email").order("created_at"));
           break;
         default: {
-          const community = await resultsAction(db, actor, action, input) ?? await communityAction(db, actor, action, input);
+          const community = await activityAction(db, actor, action, input) ?? await resultsAction(db, actor, action, input) ?? await communityAction(db, actor, action, input);
           if (!community) invalid("Неизвестное действие.");
           result = community.data;
         }
       }
+      if (typeof auditAction === 'string') {
+        const kind = auditKind(auditAction);
+        if (kind) await writePlatformAudit(db, actor.uid, auditAction, kind, actor);
+      }
       return response({ data: result });
     } catch (error) {
+      if (actor && error instanceof ApiError && error.status === 403) {
+        await writePlatformAudit(db, actor.uid, 'permissionDenied', 'denied', actor);
+      }
       if (error instanceof ApiError) return response({ error: error.message, code: error.code }, error.status);
       console.error(error instanceof Error ? error.message : "Unexpected LMS error");
       return response({ error: "Сервер не смог выполнить запрос. Попробуйте ещё раз.", code: "internal" }, 500);

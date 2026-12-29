@@ -38,13 +38,15 @@ module.exports=async({teacher,student,other,student2,stamp,outputDir})=>{
   assert.equal((await rpc(other,'saveTestGradingScale',{testId,revision:0,minThree:0,minFour:1,minFive:2})).code,'not-found');
   assert.equal((await rpc(student,'exportTestResults',{testId})).code,'permission-denied');
   if(student2)assert.equal((await rpc(student2,'getTestResults',{testId})).code,'not-found');
-  await nav(student,'results');await student.locator('#resultTestSelect').selectOption(testId);
-  await student.locator('#resultsHeading').filter({hasText:title}).waitFor();
+  await nav(student,'results');
+  const resultCard=student.locator('[data-grade="test"][data-id="'+testId+'"]');
+  if(await resultCard.getAttribute('aria-expanded')==='false')await resultCard.click();
+  await student.locator('#resultsHeading').filter({hasText:title}).waitFor({state:'attached'});
   assert.equal(await student.locator('.results-table [data-result-id]').count(),2);
   assert.equal(await student.locator('[data-grade="excel"]').count(),0);assert.equal(await student.locator('#resultScaleEditor').count(),0);
   await student.locator('[data-result-id="'+attempts[0]+'"] [data-grade="open"]').click();
   await student.getByText('1 из 1 (100%)',{exact:true}).waitFor();await student.getByRole('button',{name:'← К результатам',exact:true}).click();
-  await student.locator('#resultsHeading').filter({hasText:title}).waitFor();
+  await student.locator('#resultsHeading').filter({hasText:title}).waitFor({state:'attached'});
   const download=teacher.waitForEvent('download');await teacher.getByRole('button',{name:'Действия с результатами',exact:true}).click();await teacher.getByRole('button',{name:'Скачать Excel (.xlsx)',exact:true}).click();
   const file=await download;assert.match(file.suggestedFilename(),/\.xlsx$/);
   const bytes=fs.readFileSync(await file.path());assert.equal(bytes.subarray(0,2).toString(),'PK');

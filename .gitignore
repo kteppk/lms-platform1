@@ -9,3 +9,8 @@ supabase/functions/.env*
 .mirror-site/
 .test-*.log
 .qa-output/
+/outputs/
+.env
+.env.*
+!.env.example
+~$*

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101e24"><title>Зачарованный край · College World</title>
+  <meta name="robots" content="noindex,nofollow">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./assets/fonts/typography.css">
+  <link rel="stylesheet" href="./client/style.css"><link rel="stylesheet" href="./client/classic.css">
+  <link rel="stylesheet" href="./client/inventory.css">
+  <link rel="stylesheet" href="./client/live-world.css">
+  <link rel="stylesheet" href="./client/chat.css">
+  <link rel="stylesheet" href="./client/npc.css">
+  <link rel="stylesheet" href="./client/skills.css">
+  <link rel="stylesheet" href="./client/economy.css">
+  <link rel="stylesheet" href="./client/game-windows.css">
+</head>
+<body>
+  <canvas id="world" tabindex="-1" aria-label="Трёхмерный игровой мир"></canvas>
+  <div id="hud" hidden>
+    <header class="topbar">
+      <section class="player-panel glass" aria-label="Персонаж">
+        <div class="portrait"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 60 17 45 25 42 39 42 48 47 53 60" fill="#6f8590"/><path d="M19 18 25 9 41 10 48 24 44 44 33 51 22 43Z" fill="#adbac1" stroke="#2c343a" stroke-width="3"/><path d="m24 25 8 4 12-4-1 10-10 5-10-5Z" fill="#252b2d"/><path d="M32 13v34M21 38l12 7 11-8" stroke="#dbc17b" stroke-width="3"/></svg><span id="player-level" title="Уровень персонажа">1</span></div><div class="player-stats"><div class="row"><strong id="player-name">Искатель</strong><small>Воин</small></div>
+        <div class="health"><div id="health-fill"></div><span id="health-value">100 / 100</span></div>
+        <div class="row secondary"><span id="xp">0 опыта</span><span class="coin-value"><span id="gold">0</span> <b aria-label="золото">◉</b></span></div></div>
+      </section>
+      <div class="location"><small>ЗАЧАРОВАННЫЙ КРАЙ</small><h1 id="zone-name">Тихий приют</h1><p id="zone-status">Безопасная территория</p></div>
+      <aside class="map-panel glass"><div class="map-rim"><canvas id="minimap" width="192" height="192" aria-label="Мини-карта"></canvas><span class="map-north" aria-hidden="true">С</span><button id="map-zoom" class="glass" type="button" aria-label="Изменить масштаб мини-карты" title="Изменить масштаб мини-карты">−</button></div><div id="map-coordinates" aria-label="Координаты героя"></div><div class="row"><span id="nearby">Рядом: 0</span><span id="network">Подключение…</span></div></aside>
+    </header>
+    <aside id="live-world" class="live-world" hidden>
+      <button class="world-clock" type="button" aria-label="Время и событие мира" aria-describedby="world-event-info" aria-expanded="false">
+        <span data-phase-icon aria-hidden="true"></span><time></time><span data-event-timer></span>
+      </button>
+      <div id="world-event-info" class="item-details world-event-info" role="tooltip" hidden>
+        <strong class="item-name"></strong><p></p>
+      </div>
+    </aside>
+    <button id="recover-inventory" class="world-collect" type="button" hidden>Вернуть вещи · F</button>
+    <button id="world-collect" class="world-collect" type="button" hidden><kbd>F</kbd> Собрать кристалл</button>
+    <section id="target-panel" class="target-panel glass" hidden><div class="target-portrait" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M8 47C5 30 17 17 33 16S60 35 56 48C48 58 18 59 8 47" fill="#8ea85a" stroke="#263629" stroke-width="3"/><circle cx="24" cy="35" r="5" fill="#eceac7"/><circle cx="42" cy="35" r="5" fill="#eceac7"/><circle cx="24" cy="36" r="2"/><circle cx="42" cy="36" r="2"/></svg><span id="target-level">1</span></div><span class="target-label">ЦЕЛЬ</span><strong id="target-name">Луговой слизень</strong><progress id="target-health" max="30" value="30" aria-label="Здоровье цели"></progress><small id="target-distance"></small></section>
+    <nav class="utility"><button id="character-toggle" class="glass">Герой · C <span id="points-badge"></span></button><button id="profession-toggle" class="glass" type="button" hidden>Ремесло</button><button id="market-toggle" class="glass" type="button" hidden>Рынок</button></nav>
+    <div id="admin-movement" role="group" aria-label="Передвижение администратора" hidden>
+      <button id="admin-fly" class="glass" type="button" aria-pressed="false" title="В полёте: пробел — вверх, Shift — вниз">Полёт</button>
+      <button id="admin-speed" class="glass" type="button">Скорость ×1</button>
+      <button id="admin-rise" class="glass" type="button" aria-label="Подняться" hidden>↑</button>
+      <button id="admin-descend" class="glass" type="button" aria-label="Снизиться" hidden>↓</button>
+    </div>
+    <button id="broken-equipment" class="glass broken-equipment" type="button" aria-label="Сломано снаряжение. Открыть окно персонажа" title="Снаряжение требует ремонта" hidden><span aria-hidden="true"></span></button>
+    <div class="experience-bar"><div id="experience-fill"></div><span id="experience-label"></span></div>
+    <aside id="quest-tracker" class="quest glass" aria-label="Активные задания" hidden>
+      <strong>Задания</strong><ul id="quest-list" aria-live="polite"></ul>
+    </aside>
+    <aside class="combat-log"><h2>Журнал боя</h2><div id="journal" role="log" aria-live="polite"></div></aside>
+    <aside id="game-chat" class="game-chat" data-composing="false" aria-label="Игровой чат">
+      <div class="chat-bar">
+        <div class="chat-tabs" role="group" aria-label="Каналы чата">
+          <button type="button" data-chat-filter="all" aria-pressed="true">Все</button>
+          <button type="button" data-chat-filter="say" aria-pressed="false">Рядом</button>
+          <button type="button" data-chat-filter="world" aria-pressed="false">Мир</button>
+        </div>
+        <button class="chat-open" data-chat-open type="button" aria-label="Открыть чат" aria-expanded="false" aria-controls="chat-compose">
+          <span class="chat-glyph" aria-hidden="true">···</span><kbd aria-hidden="true">Enter</kbd>
+        </button>
+      </div>
+      <div id="chat-log" class="chat-log" role="log" aria-label="Сообщения чата"></div>
+      <form id="chat-compose" class="chat-compose" hidden>
+        <input name="message" type="text" maxlength="330" autocomplete="off" enterkeyhint="send" aria-label="Сообщение в канал «Рядом»" placeholder="Рядом">
+        <button type="submit">Отправить</button>
+        <p data-chat-error role="status" hidden></p>
+      </form>
+    </aside>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <footer class="bottom-bar">
+      <div class="action-tray talent-action-tray" aria-label="Панель действий">
+        <div class="skill-energy-meter">
+          <label for="skill-energy">Запас сил</label><progress id="skill-energy" max="100" value="100"></progress><span id="skill-energy-text">100 / 100</span>
+        </div>
+        <div id="action-slots" class="action-slots" role="group" aria-label="Ячейки действий">
+        <button id="attack" class="ability" aria-label="Удар мечом" title="Удар мечом · 1"><kbd>1</kbd><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M31 5 42 6 41 17 22 34 14 26Z" fill="#d6e9e6"/><path d="m10 23 15 15M7 41l10-10" stroke="#dbb770" stroke-width="5" stroke-linecap="round"/></svg><span id="cooldown"></span></button>
+        </div>
+        <div class="action-utilities" role="group" aria-label="Игровые окна">
+        <button id="skill-toggle" class="ability talent-action" type="button" aria-label="Таланты" title="Таланты · K"><kbd>K</kbd><span aria-hidden="true">✦</span><small id="skill-point-badge" aria-hidden="true"></small></button>
+        <button id="bar-character" class="ability hero-action" aria-label="Характеристики героя" title="Герой · C"><kbd>C</kbd><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 17 18 7 33 9 39 20 35 38 24 44 13 36Z" fill="#b5bfc5" stroke="#414747" stroke-width="2"/><path d="m14 23 10 3 11-4-2 10-9 5-9-5Z" fill="#273239"/><path d="M24 10v30" stroke="#e0bd6d" stroke-width="3"/></svg></button>
+        <button id="bar-bag" class="ability bag-action" aria-label="Рюкзак" title="Рюкзак · I"><kbd>I</kbd><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 15 13 42 36 42 39 15Z" fill="#9e673b" stroke="#503521" stroke-width="3"/><path d="M14 15c0-16 20-16 20 0M9 15h30M24 17v24" fill="none" stroke="#d1a25a" stroke-width="4"/><path d="M18 23h12v7H18Z" fill="#d4bd71" stroke="#594322" stroke-width="2"/></svg></button>
+        <button id="camera-reset" class="ability view-action" aria-label="Вернуть камеру за спину" title="Сброс камеры · R"><kbd>R</kbd><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 24Q24 2 43 24 24 46 5 24" fill="#8c855e" stroke="#d8c58c" stroke-width="2"/><circle cx="24" cy="24" r="9" fill="#3c8090" stroke="#eddb9d" stroke-width="2"/><circle cx="24" cy="24" r="4" fill="#15282d"/></svg></button>
+        <button id="fullscreen" class="ability screen-action" aria-label="Во весь экран" title="Полноэкранный режим"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 19V7h12M29 7h12v12M41 29v12H29M19 41H7V29" fill="none" stroke="#d1c5a3" stroke-width="4" stroke-linecap="square"/></svg></button>
+        </div>
+      </div>
+      <div class="session-note">ОБЩИЙ МИР<span>Тестовая экспедиция</span></div>
+    </footer>
+    <div class="touch-pad" aria-label="Управление движением"><button data-direction="up" aria-label="Вперёд">▲</button><div><button data-direction="left" aria-label="Влево">◀</button><button data-direction="down" aria-label="Назад">▼</button><button data-direction="right" aria-label="Вправо">▶</button></div></div>
+    <button id="jump" class="ability touch-jump" type="button" aria-label="Прыгнуть" title="Прыжок · Space">↑</button>
+  </div>
+  <dialog id="character-dialog" class="character-dialog glass" data-view="hero" aria-labelledby="character-heading">
+    <div class="inventory-window">
+      <header class="character-header">
+        <span class="inventory-emblem" aria-hidden="true">
+          <span class="item-art bag-art"></span>
+          <svg viewBox="0 0 32 32"><path d="M6 9 12 4h8l6 5-2 14-8 5-8-5Zm4 6 6 2 6-2m-6-9v17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        </span>
+        <h2 id="character-heading">Персонаж</h2>
+        <nav class="inventory-nav" aria-label="Окна персонажа">
+          <button type="button" id="hero-view" aria-label="Персонаж" aria-controls="hero-panel" aria-pressed="true" title="Персонаж · C">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.25"/><path d="M5 21v-2a7 7 0 0 1 14 0v2Z"/></svg>
+          </button>
+          <button type="button" id="bag-view" aria-label="Рюкзак" aria-controls="bag-panel" aria-pressed="false" title="Рюкзак · I">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V5a4 4 0 0 1 8 0v1m-9 0h10l3 4v10H4V10Zm-3 5h16M9 15h6v5H9Z"/></svg>
+          </button>
+          <button type="button" id="character-close" aria-label="Закрыть" autofocus>×</button>
+        </nav>
+      </header>
+      <p id="character-message" role="status" aria-live="polite"></p>
+      <div id="hero-panel" class="character-layout">
+        <section class="character-attributes"><h3>Характеристики</h3><p id="character-progress"></p><p id="character-points"></p><div id="attribute-list"></div><div id="derived-stats"></div></section>
+        <section><h3>Экипировка</h3><div id="equipment-list"></div></section>
+      </div>
+      <section id="bag-panel" aria-label="Рюкзак" hidden>
+        <div class="inventory-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>
+          <input id="inventory-search" type="search" aria-label="Поиск по рюкзаку" placeholder="Поиск предмета" autocomplete="off" spellcheck="false">
+        </div>
+        <div id="inventory-list" class="item-grid"></div>
+        <footer class="bag-footer"><span id="inventory-count" class="inventory-count" role="status"></span>
+          <span class="coin-value"><span id="bag-gold">0</span> <b aria-label="золото">◉</b></span></footer>
+      </section>
+    </div>
+    <div id="item-details" class="item-details" hidden></div>
+  </dialog>
+  <dialog id="skill-dialog" class="skill-dialog" aria-labelledby="skill-title">
+    <header class="skill-heading">
+      <h2 id="skill-title">Таланты воина</h2>
+      <p>Свободные очки <strong id="skill-points">0</strong></p>
+      <button id="skill-close" type="button" aria-label="Закрыть таланты" autofocus>×</button>
+    </header>
+    <div class="skill-layout">
+      <div id="skill-branches" class="skill-branches"></div>
+      <aside class="skill-inspector" aria-label="Описание таланта">
+        <div id="skill-details" class="item-details"></div>
+        <p id="skill-feedback" role="status" aria-live="polite"></p>
+      </aside>
+    </div>
+  </dialog>
+  <dialog id="npc-dialog" class="npc-dialog" aria-labelledby="npc-title">
+    <header class="npc-heading">
+      <h2 id="npc-title"></h2>
+      <span class="coin-value"><span id="npc-gold">0</span> <b aria-label="золото">◉</b></span>
+      <button id="npc-close" type="button" aria-label="Закрыть диалог" autofocus>×</button>
+    </header>
+    <div class="npc-scroll">
+      <p id="npc-greeting"></p>
+      <p id="npc-range-note" hidden>Подойдите к собеседнику ближе.</p>
+      <div id="npc-body"></div>
+      <p id="npc-feedback" role="status" aria-live="polite"></p>
+    </div>
+    <div id="npc-item-info" class="item-details" hidden></div>
+  </dialog>
+  <section id="welcome" class="welcome-wrap">
+    <form id="join-form" class="welcome glass">
+      <span class="eyebrow">COLLEGE WORLD · РАННИЙ ДОСТУП</span><div class="crest">✦</div>
+      <p class="overline">ПРИКЛЮЧЕНИЕ НАЧИНАЕТСЯ ЗДЕСЬ</p><h1><span>Зачарованный</span> <em>край</em></h1>
+      <p class="intro">Один мир. Ваши друзья.<br>И немного неприятностей за воротами.</p>
+      <label for="nickname">Имя вашего героя</label><input id="nickname" name="nickname" placeholder="Например, Хранитель зачёта" minlength="2" maxlength="24" required autocomplete="nickname">
+      <button id="join" class="primary" type="submit" disabled>Подготовка мира…</button>
+      <a id="platform-login" class="primary login-link" href="/index.html?game=1" hidden>Войти через платформу</a>
+      <p id="welcome-status" role="status">Зажигаем фонари и проверяем снаряжение.</p>
+      <small class="welcome-note">ПКМ по земле или WASD — движение · 1 — удар<br>Для друзей: откройте одну ссылку в разных браузерах.</small>
+    </form>
+  </section>
+  <section id="rotate-notice" class="rotate-notice" hidden aria-labelledby="rotate-heading">
+    <div class="rotate-card"><svg class="rotate-phone" viewBox="0 0 100 80" aria-hidden="true"><rect x="29" y="12" width="36" height="59" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M40 18h14M43 65h8M9 42a34 34 0 0 1 43-33M43 3l10 6-10 4M89 37a34 34 0 0 1-20 33M77 69l-9 2 1-10" fill="none" stroke="currentColor" stroke-width="3"/></svg><span class="eyebrow">ЗАЧАРОВАННЫЙ КРАЙ</span><h2 id="rotate-heading">Переверните телефон</h2><p>Для приключения нужен горизонтальный экран.</p><button id="rotate-fullscreen" class="primary">Во весь экран</button><p id="rotate-status">Поверните устройство или попробуйте включить полноэкранный режим.</p></div>
+  </section>
+  <script type="module" src="./client/app.mjs"></script>
+</body>
+</html>

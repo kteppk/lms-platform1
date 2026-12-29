@@ -1,17 +1,18 @@
 <!DOCTYPE html>
 <html lang="ru">
-<head><script>if(location.hostname==='kteppk.github.io'){const p=location.pathname.replace(/^\/lms-platform1\/?/,'').replace(/^\/+/,''),u=new URL('https://kteppk.ru/'+p);u.search=location.search;u.hash=location.hash;location.replace(u.href);}</script>
+<head><script>if(location.hostname==='kteppk.github.io'){const p=location.pathname.replace(/^\/lms-platform1\/?/,'').replace(/^\/+/,''),u=new URL('https://kteppk.ru/'+p);u.search=location.search;u.hash=location.hash;location.replace(u.href);}</script><script>{const teacher=new URLSearchParams(location.search).get('teacher');if(location.hostname!=='kteppk.github.io'&&/^[A-Za-z0-9_-]{1,128}$/.test(teacher||''))location.replace('guest.html?guest=1&teacher='+encodeURIComponent(teacher));}</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>LMS Platform - Вход</title>
-  <script src="connection.js?v=1.0.0&build=nav1" defer></script>
-  <script src="local-auth.js?v=1.0.0&build=privacy1" defer></script>
-  <script src="firebase-config.js?v=1.0.0&build=nav1" defer></script>
-  <script src="action-menu.js?v=1.0.0" defer></script>
-  <script src="login.js?v=1.0.0&build=nav1" defer></script>
+  <script src="connection.js?v=1.0.0&build=adminlearning1" defer></script>
+  <script src="local-auth.js?v=1.0.0&build=cabinetaudit1" defer></script>
+  <script src="page-links.js?v=1.0.0&build=studentcabinet1" defer></script><script src="firebase-config.js?v=1.0.0&build=rosterhold1" defer></script>
+  <script src="action-menu.js?v=1.0.0&build=chatmedia1" defer></script>
+  <script src="login.js?v=1.0.0&build=cabinetaudit1" defer></script>
   <link rel="stylesheet" href="portal.css?v=1.0.0">
   <link rel="stylesheet" href="mobile-nav.css?v=1.0.0">
-  <link rel="stylesheet" href="theme.css?v=1.0.0&build=motion1">
+  <link rel="stylesheet" href="theme.css?v=1.0.0&build=platforminvites1">
+  <style>#registerForm fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }</style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/x-icon" href="favicon.ico"></head>
 <body class="auth-page">
@@ -24,9 +25,10 @@
     
     <div class="tabs">
       <button disabled data-auth-ready class="tab active" onclick="switchTab('login', this)">Вход</button>
-      <button disabled data-auth-ready class="tab" onclick="switchTab('register', this)">Регистрация</button>
+      <button id="registerTab" disabled class="tab" onclick="switchTab('register', this)">Активировать аккаунт</button>
     </div>
 
+    <p id="registrationMaintenance" class="hint hidden" role="status">Регистрация временно закрыта на технические работы. Вход в существующий аккаунт доступен.</p>
     <div id="error" class="error hidden"></div>
 
     <!-- Форма входа -->
@@ -39,11 +41,12 @@
         <label for="loginPassword">Пароль</label>
         <div class="password-control"><input type="password" id="loginPassword" required autocomplete="current-password"><button disabled data-auth-ready type="button" class="secondary" data-show-password="loginPassword" aria-pressed="false">Показать</button></div>
       </div>
-      <label class="check-label"><input id="loginRemember" type="checkbox" checked>Запомнить вход на этом устройстве</label><p class="hint">На общем телефоне или компьютере снимите отметку.</p><button disabled data-auth-ready type="submit" class="submit">Войти</button><button disabled data-auth-ready type="button" class="auth-reset" onclick="openPasswordReset()">Забыли пароль?</button>
+      <label class="check-label"><input id="loginRemember" type="checkbox">Запомнить вход на этом устройстве</label><p class="hint">На общем телефоне или компьютере оставьте отметку выключенной.</p><button disabled data-auth-ready type="submit" class="submit">Войти</button><button disabled data-auth-ready type="button" class="auth-reset" onclick="openPasswordReset()">Забыли пароль?</button>
     </form>
 
     <!-- Форма регистрации -->
     <form id="registerForm" class="hidden" onsubmit="event.preventDefault(); if(typeof handleRegister==='function') handleRegister(event)">
+      <fieldset id="regIdentityStage" aria-label="Подтверждение данных студента">
       <div class="name-fields" data-name-prefix="reg">
         <div class="form-group"><label for="regFirstName">Имя</label><input id="regFirstName" data-name-part="first" required maxlength="512" autocomplete="given-name" placeholder="Анна-Мария"><span class="name-field-error" data-name-error="first"></span></div>
         <div class="form-group"><label for="regLastName">Фамилия</label><input id="regLastName" data-name-part="last" required maxlength="512" autocomplete="family-name" placeholder="Салчак-оол"><span class="name-field-error" data-name-error="last"></span></div>
@@ -51,6 +54,21 @@
         <label class="check-label name-no-patronymic"><input id="regNoPatronymic" type="checkbox">Нет отчества</label>
         <p class="name-preview" data-name-preview>Имя и фамилия обязательны. Отчество можно не указывать.</p>
       </div>
+      <div class="form-group">
+        <label for="regBirthDate">Дата рождения</label>
+        <input type="date" id="regBirthDate" required autocomplete="bday">
+      </div>
+      <div class="form-group">
+        <label for="regGroupCode">Номер группы</label>
+        <input type="text" id="regGroupCode" required maxlength="100" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <p class="hint"><a href="privacy.html" target="_blank" rel="noopener">Открыть политику конфиденциальности</a></p>
+        <label class="check-label" for="regPrivacy"><input id="regPrivacy" type="checkbox" value="2026-11-27" required><span>Я ознакомился(-ась) с политикой конфиденциальности и принимаю её условия.</span></label>
+      </div>
+      <button disabled data-auth-ready type="submit" class="submit">Проверить данные</button>
+      </fieldset>
+      <fieldset id="regPasswordStage" aria-label="Настройка входа" class="hidden" disabled>
       <div class="form-group">
         <label for="regEmail">Email</label>
         <input type="email" id="regEmail" required autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false">
@@ -60,15 +78,14 @@
         <div class="password-control"><input type="password" id="regPassword" required minlength="8" autocomplete="new-password"><button disabled data-auth-ready type="button" class="secondary" data-show-password="regPassword" aria-pressed="false">Показать</button></div>
       </div>
       <label class="check-label"><input id="regRemember" type="checkbox" checked>Это моё личное устройство — запомнить вход</label>
-      <div class="form-group">
-        <p class="hint"><a href="privacy.html" target="_blank" rel="noopener">Открыть политику конфиденциальности</a></p>
-        <label class="check-label" for="regPrivacy"><input id="regPrivacy" type="checkbox" value="2026-11-20" required><span>Я ознакомился(-ась) с политикой конфиденциальности и принимаю её условия.</span></label>
-      </div>
-      <button disabled data-auth-ready type="submit" class="submit">Зарегистрироваться</button>
+      <button disabled data-auth-ready type="submit" class="submit">Активировать аккаунт</button>
+      <button id="regEditData" type="button" class="auth-reset">Изменить данные</button>
+      </fieldset>
     </form>
     <footer><a class="connection-link" href="privacy.html">Политика конфиденциальности</a></footer>
   </div>
 
 
+  <p class="site-credit"><a class="survey-shortcut" href="index.html?open=survey">Опрос</a> <span>Разработал сайт Огоренко Михаил Евгеньевич</span></p>
 </body>
 </html>

@@ -1,0 +1,23 @@
+{
+  "name": "college-world",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "start:lan": "node server.mjs --lan",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:platform-browser": "node tests/platform-browser.mjs",
+    "test:progression-browser": "node tests/progression-browser.mjs",
+    "test:live-world-browser": "node tests/live-world-browser.mjs",
+    "test:chat-browser": "node tests/chat-browser.mjs",
+    "test:jump-browser": "node tests/jump-browser.mjs",
+    "test:camera-browser": "node tests/camera-browser.mjs",
+    "test:motion-browser": "node tests/motion-browser.mjs",
+    "test:stop-browser": "node tests/stop-browser.mjs",
+    "test:textures-browser": "node tests/textures-browser.mjs",
+    "test:character-browser": "node tests/character-browser.mjs",
+    "preview:character": "node examples/serve-character.mjs"
+  },
+  "dependencies": { "three": "0.180.0" }
+}

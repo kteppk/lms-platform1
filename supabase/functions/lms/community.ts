@@ -30,14 +30,14 @@ async function canEditTeacher(db:SupabaseClient,actor:Actor,value:unknown) {
   if(!role || (role.role!=='teacher'&&actor.role!=='admin'))missing('Преподаватель не найден.');
   return uid;
 }
-async function teacherCatalog(db:SupabaseClient) {
+export async function teacherCatalog(db:SupabaseClient,avatarSeconds=3600) {
   const [people,instructors,subjects]=await Promise.all([
     dataOf(db.from('teacher_directory').select('id,name,position,avatar_path').order('name')),
     dataOf(db.from('subject_instructors').select('subject_id,teacher_id')),
     dataOf(db.from('subjects').select('id,title').is('archived_at',null).order('title')),
   ]);
   const avatars=(people??[]).flatMap(p=>p.avatar_path?[p.avatar_path]:[]);
-  const signed=avatars.length?await dataOf(db.storage.from(profileBucket).createSignedUrls(avatars,3600)):[];
+  const signed=avatars.length?await dataOf(db.storage.from(profileBucket).createSignedUrls(avatars,avatarSeconds)):[];
   const links=new Map((signed??[]).filter(f=>f.path&&!f.error).map(f=>[f.path,f.signedUrl]));
   const subjectsById=new Map((subjects??[]).map(subject=>[subject.id,subject.title]));
   return (people??[]).map(p=>{
@@ -45,6 +45,27 @@ async function teacherCatalog(db:SupabaseClient) {
     const subjectTitles=subjectIds.map(subjectId=>subjectsById.get(subjectId)).filter(Boolean).sort((a,b)=>a.localeCompare(b,'ru'));
     return {id:p.id,name:p.name,position:p.position??'',avatarUrl:links.get(p.avatar_path)??null,subjectIds,subjectTitles};
   });
+}
+export async function publicTeacherProfile(db:SupabaseClient,uid:string) {
+  const teacher=await dataOf(db.from('teacher_directory').select('id,name,position,avatar_path').eq('id',uid).maybeSingle());
+  if(!teacher)missing('Профиль преподавателя недоступен.');
+  const [details,memberships,catalog,attached]=await Promise.all([
+    dataOf(db.from('teacher_profiles').select('education,qualification,experience_years').eq('user_id',uid).maybeSingle()),
+    dataOf(db.from('subject_instructors').select('subject_id').eq('teacher_id',uid)),
+    dataOf(db.from('subjects').select('id,title,description').is('archived_at',null).order('title')),
+    dataOf(db.from('teacher_documents').select('id,title,category,issued_year,path,mime').eq('teacher_id',uid).order('created_at',{ascending:false})),
+  ]);
+  const documents=(attached??[]).filter(doc=>['application/pdf',...imageTypes].includes(doc.mime));
+  const paths=documents.map(doc=>doc.path);
+  if(teacher.avatar_path)paths.push(teacher.avatar_path);
+  const signed=paths.length?await dataOf(db.storage.from(profileBucket).createSignedUrls(paths,300)):[];
+  const links=new Map((signed??[]).filter(file=>file.path&&!file.error).map(file=>[file.path,file.signedUrl]));
+  const subjects=new Set((memberships??[]).map(row=>row.subject_id));
+  return {id:teacher.id,name:teacher.name,position:teacher.position??'',education:details?.education??'',
+    qualification:details?.qualification??'',experience_years:details?.experience_years??null,
+    avatarUrl:links.get(teacher.avatar_path)??null,
+    documents:documents.map(({path,...doc})=>({...doc,url:links.get(path)??null})),
+    subjects:(catalog??[]).filter(subject=>subjects.has(subject.id))};
 }
 export async function teacherProfile(db:SupabaseClient,actor:Actor,input:Input) {
   const uid=id(input.teacherId??actor.uid);

@@ -1,0 +1,22 @@
+[
+  { "id": "house", "name": "Дозорный дом", "procedural": "house" },
+  { "id": "rock", "name": "Сланцевая скала", "procedural": "rock" },
+  { "id": "tree", "name": "Северная ель", "procedural": "tree" },
+  { "id": "well", "name": "Колодец", "procedural": "well" },
+  { "id": "lantern", "name": "Дорожный фонарь", "procedural": "lantern" },
+  { "id": "abbey", "name": "Аббатство", "procedural": "abbey" },
+  { "id": "cottage", "name": "Фахверковый дом", "procedural": "cottage" },
+  { "id": "watchtower", "name": "Сторожевая башня", "procedural": "watchtower" },
+  { "id": "bridge", "name": "Каменный арочный мост", "procedural": "bridge" },
+  { "id": "fence", "name": "Деревянный забор", "procedural": "fence" },
+  { "id": "farm-yard", "name": "Повозка, бочки и сено", "procedural": "farm-yard" },
+  { "id": "brook", "name": "Лесной ручей", "procedural": "brook" },
+  { "id": "mossy-rock", "name": "Замшелый валун", "procedural": "mossy-rock" },
+  { "id": "realm-water", "name": "Русло или морская поверхность", "procedural": "realm-water" },
+  { "id": "realm-water-round", "name": "Озеро или поворот русла", "procedural": "realm-water-round" },
+  { "id": "realm-hall", "name": "Городской дом", "procedural": "realm-hall" },
+  { "id": "realm-lighthouse", "name": "Маяк", "procedural": "realm-lighthouse" },
+  { "id": "realm-dock", "name": "Морской причал", "procedural": "realm-dock" },
+  { "id": "collision-box", "name": "Блок коллизии", "procedural": "collision-box" },
+  { "id": "collision-floor", "name": "Настил", "procedural": "collision-floor" }
+]

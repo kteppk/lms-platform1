@@ -1,0 +1,231 @@
+export const WORLD_EVENTS = Object.freeze({
+  CLEAR: { phase: null, durationSec: 240, chance: 1, name: 'Ясно', icon: '☀', description: 'Обычная добыча. Ночью на карте появляются блуждающие огоньки.' },
+  STORM: { phase: 'day', durationSec: 420, chance: .28, name: 'Шторм', icon: 'ϟ',
+    description: 'Вдали от приюта шторм превращает слизней в бронированные куски грязи.' },
+  BLOOD_MOON: { phase: 'night', durationSec: 360, chance: .22, name: 'Кровавая луна', icon: '☾',
+    monsterHP: 2, monsterDamage: 2, xp: 2, loot: 2, rareWeight: 1.75,
+    description: 'Здоровье и урон монстров, опыт и количество добычи удваиваются. Редкая добыча выпадает чаще.' },
+  ECLIPSE: { phase: 'night', durationSec: 300, chance: .13, name: 'Затмение', icon: '◉',
+    aggro: .45, recovery: 2,
+    description: 'Радиус агро монстров сокращён. Здоровье вне боя восстанавливается вдвое быстрее. Ищи светящиеся кристаллы.' },
+});
+
+export const ECLIPSE_NODE = Object.freeze({
+  id: 'eclipse_node', name: 'Кристалл затмения', range: 2.8, lootTable: 'eclipse',
+});
+
+export const NPCS = {
+  keeper: { id: 'keeper', name: 'Смотрительница Лада', role: 'quest', x: -4, z: 4, zone: 'village',
+    greeting: 'Добро пожаловать в приют! У меня есть работа для тех, кто готов выйти за ворота.',
+    quests: ['clear_trail', 'gel_for_lanterns'] },
+  merchant: { id: 'merchant', name: 'Торговец Мирон', role: 'vendor', x: 4, z: 4, zone: 'village',
+    greeting: 'Снаряжение и припасы для дороги. Покажи, что удалось добыть!',
+    stock: ['ironSword', 'clothHood', 'rangerVest', 'amberCharm', 'eclipseTonic'],
+    services: ['craft', 'repair', 'bags', 'market'] },
+};
+
+export const QUESTS = {
+  clear_trail: { id: 'clear_trail', title: 'Безопасная тропа',
+    description: 'Слизни расползлись по долине. Одолей пять слизней или кусков грязи, которые появляются во время шторма.',
+    objective: 'Слизни', type: 'kill', targetId: 'slime', alternateTargets: ['mossSlime', 'ancientSlime', 'mud_chunk'], requiredCount: 5,
+    reward: { xp: 60, gold: 24, item: 'clothHood', quantity: 1 } },
+  gel_for_lanterns: { id: 'gel_for_lanterns', title: 'Топливо для фонарей',
+    description: 'Добудь три порции слизи, пока задание активно, и принеси их для огней у ворот.',
+    objective: 'Слизь', type: 'collect', targetId: 'slimeGel', requiredCount: 3,
+    reward: { xp: 35, gold: 16, item: 'eclipseTonic', quantity: 1 } },
+};
+
+export const SKILL_BRANCHES = {
+  blade: { name: 'Путь Клинка', icon: '⚔' },
+  guard: { name: 'Путь Защитника', icon: '⬟' },
+};
+
+export const SKILLS = {
+  powerStrike: { id: 'powerStrike', name: 'Рассекающий удар', icon: '✦', branch: 'blade', tier: 1, maxRank: 3,
+    type: 'active', cooldownMs: 4800, range: 3.2, resourceCost: 20, animation: 'slash',
+    effect: { kind: 'strike', stat: 'attack', base: 1.65, perRank: .38 },
+    description: 'Наносит выбранному монстру {value} базового урона.' },
+  bladeMastery: { id: 'bladeMastery', name: 'Твёрдая рука', icon: '⚔', branch: 'blade', tier: 1, maxRank: 3,
+    type: 'passive', cooldownMs: 0, range: 0, resourceCost: 0,
+    effect: { kind: 'stat', stat: 'attack', base: 2, perRank: 2 },
+    description: '+{value} к урону оружия.' },
+  dash: { id: 'dash', name: 'Рывок', icon: '➶', branch: 'blade', tier: 2, maxRank: 2,
+    type: 'active', cooldownMs: 8500, range: 6.5, resourceCost: 24, animation: 'dash',
+    effect: { kind: 'dash', base: 5, perRank: 1.5 },
+    description: 'Рывок вперёд до {value} м. Препятствия останавливают рывок.' },
+  whirlwind: { id: 'whirlwind', name: 'Вихрь', icon: '⟳', branch: 'blade', tier: 3, maxRank: 3,
+    type: 'active', cooldownMs: 9000, range: 4, resourceCost: 36, animation: 'whirl',
+    effect: { kind: 'area', stat: 'attack', base: 1.1, perRank: .26 },
+    description: 'Наносит {value} базового урона каждому монстру вокруг героя.' },
+  secondWind: { id: 'secondWind', name: 'Второе дыхание', icon: '✚', branch: 'guard', tier: 1, maxRank: 3,
+    type: 'active', cooldownMs: 14500, range: 0, resourceCost: 28, animation: 'heal',
+    effect: { kind: 'heal', stat: 'maxHP', base: .22, perRank: .08 },
+    description: 'Восстанавливает до {value} здоровья.' },
+  ironSkin: { id: 'ironSkin', name: 'Железная стойка', icon: '⬢', branch: 'guard', tier: 1, maxRank: 3,
+    type: 'passive', cooldownMs: 0, range: 0, resourceCost: 0,
+    effect: { kind: 'stat', stat: 'armor', base: 2, perRank: 2 },
+    description: '+{value} к броне.' },
+  bulwark: { id: 'bulwark', name: 'Оплот', icon: '⬟', branch: 'guard', tier: 2, maxRank: 2,
+    type: 'active', cooldownMs: 15500, range: 0, resourceCost: 24, animation: 'guard',
+    effect: { kind: 'guard', base: .40, perRank: .15, duration: 4 },
+    description: 'Снижает получаемый урон на {percent}% на {duration} с.' },
+  shieldBash: { id: 'shieldBash', name: 'Ошеломляющий удар', icon: 'ϟ', branch: 'guard', tier: 3, maxRank: 2,
+    type: 'active', cooldownMs: 10500, range: 3, resourceCost: 25, animation: 'bash',
+    effect: { kind: 'stun', stat: 'attack', base: .90, perRank: .25, duration: 1.5, durationPerRank: .5 },
+    description: 'Наносит {value} базового урона и оглушает цель на {duration} с.' },
+};
+
+export const MONSTERS = {
+  wild_boar: { name: 'Бешеный вепрь', level: 3, color: '#976448', hp: 108, damage: 12, armor: 1, speed: 3.5,
+    aggro: 14, range: 2, cooldown: 1.5, respawn: 24, xp: 43, lootTable: 'boar',
+    ability: { kind: 'charge', trigger: 8, reach: 8.5, width: 2.8, windup: .9, duration: .55,
+      recovery: 1.15, interval: 6, damage: 29 } },
+  cursed_scarecrow: { name: 'Одержимое пугало', level: 5, color: '#b8a260', hp: 163, damage: 23, armor: 3, speed: 1.55,
+    aggro: 11, range: 2.5, cooldown: 2.1, respawn: 35, xp: 72, lootTable: 'scarecrow' },
+  timber_wolf: { name: 'Лесной волк', level: 8, color: '#7d8c99', hp: 203, damage: 24, armor: 3, speed: 4.2,
+    aggro: 15, range: 2.1, cooldown: 1.25, respawn: 40, xp: 110, lootTable: 'wolf', critChance: .24, packAggroRadius: 13 },
+  ancient_stump: { name: 'Древний пень', level: 12, color: '#657949', hp: 475, damage: 34, armor: 15, speed: 1.35,
+    aggro: 12, range: 2.8, cooldown: 2.3, respawn: 60, xp: 175, lootTable: 'stump' },
+  skeletal_acolyte: { name: 'Скелет-послушник', level: 16, color: '#a58dc4', hp: 310, damage: 45, armor: 5, speed: 2.25,
+    aggro: 18, range: 11, cooldown: 1.25, respawn: 55, xp: 225, lootTable: 'acolyte',
+    ability: { kind: 'ranged', windup: 1.5 } },
+  rootgnaw_boss: { name: 'Корнегрыз', level: 20, color: '#d3ac50', elite: true, hp: 3100, damage: 55, armor: 12, speed: 2,
+    aggro: 20, range: 3.1, cooldown: 2, respawn: 600, xp: 780, lootTable: 'rootgnaw',
+    ability: { kind: 'aoe', radius: 4, windup: 1.5, interval: 10, damage: 76 } },
+};
+
+export const PROFESSIONS = {
+  alchemy: { name: 'Алхимия', icon: '⚗' },
+  leatherworking: { name: 'Кожевничество и броня', icon: '⬟' },
+};
+
+export const RECIPES = [
+  { id: 'heal_draught', profession: 'alchemy', requiredSkillLevel: 1, resultItemId: 'heal_draught', resultCount: 2, craftTimeMs: 1800, skillUpChance: 1,
+    ingredients: [{ itemId: 'empty_vial', count: 2 }, { itemId: 'meadow_herb', count: 2 }, { itemId: 'slimeGel', count: 3 }] },
+  { id: 'swift_draught', profession: 'alchemy', requiredSkillLevel: 20, resultItemId: 'swift_draught', resultCount: 2, craftTimeMs: 2400, skillUpChance: .85,
+    ingredients: [{ itemId: 'empty_vial', count: 2 }, { itemId: 'meadow_herb', count: 3 }, { itemId: 'mooncap', count: 2 }] },
+  { id: 'night_draught', profession: 'alchemy', requiredSkillLevel: 45, resultItemId: 'night_draught', resultCount: 2, craftTimeMs: 3000, skillUpChance: .9,
+    ingredients: [{ itemId: 'empty_vial', count: 2 }, { itemId: 'mooncap', count: 4 }, { itemId: 'slimeGel', count: 3 }] },
+  { id: 'storm_ward', profession: 'alchemy', requiredSkillLevel: 10, resultItemId: 'storm_ward', resultCount: 2, craftTimeMs: 2200, skillUpChance: 1,
+    ingredients: [{ itemId: 'empty_vial', count: 2 }, { itemId: 'mudNodule', count: 1 }, { itemId: 'slimeGel', count: 2 }] },
+  { id: 'trail_leather', profession: 'leatherworking', requiredSkillLevel: 1, resultItemId: 'trail_leather', resultCount: 1, craftTimeMs: 2200, skillUpChance: 1,
+    ingredients: [{ itemId: 'tanning_salt', count: 1 }, { itemId: 'boarHide', count: 2 }, { itemId: 'boarTusk', count: 2 }] },
+  { id: 'traveller_pouch', profession: 'leatherworking', requiredSkillLevel: 15, resultItemId: 'traveller_pouch', resultCount: 1, craftTimeMs: 2400, skillUpChance: .9,
+    ingredients: [{ itemId: 'tanning_salt', count: 3 }, { itemId: 'wolfPelt', count: 6 }, { itemId: 'oak_bark', count: 4 }] },
+  { id: 'oak_guard', profession: 'leatherworking', requiredSkillLevel: 35, resultItemId: 'oak_guard', resultCount: 1, craftTimeMs: 3000, skillUpChance: .85,
+    ingredients: [{ itemId: 'tanning_salt', count: 3 }, { itemId: 'oak_bark', count: 4 }, { itemId: 'iron_ore', count: 3 }, { itemId: 'wolfPelt', count: 3 }] },
+  { id: 'root_harness', profession: 'leatherworking', requiredSkillLevel: 70, resultItemId: 'root_harness', resultCount: 1, craftTimeMs: 4000, skillUpChance: .8,
+    ingredients: [{ itemId: 'tanning_salt', count: 6 }, { itemId: 'iron_ore', count: 8 }, { itemId: 'wolfPelt', count: 8 }, { itemId: 'heartwood', count: 3 }] },
+];
+
+const ECONOMY_ITEMS = {
+  empty_vial: { name: 'Пустая колба', icon: '♧', buyPrice: 3, sellPrice: 0, stack: 99, rarity: 'common', vendorOnly: true },
+  tanning_salt: { name: 'Дубильная соль', icon: '⁙', buyPrice: 5, sellPrice: 0, stack: 99, rarity: 'common', vendorOnly: true },
+  repair_kit: { name: 'Походный ремнабор', icon: '⚒', buyPrice: 45, sellPrice: 0, stack: 20, rarity: 'uncommon', vendorOnly: true, repairFraction: .25, description: 'Восстанавливает 25% максимальной прочности надетых вещей. Работает вне боя.' },
+  meadow_herb: { name: 'Луговая трава', icon: '❧', buyPrice: 0, sellPrice: 1, stack: 999, rarity: 'common' },
+  mooncap: { name: 'Лунный гриб', icon: '♠', buyPrice: 0, sellPrice: 2, stack: 999, rarity: 'uncommon' },
+  oak_bark: { name: 'Дубовая кора', icon: '▰', buyPrice: 0, sellPrice: 2, stack: 999, rarity: 'uncommon' },
+  iron_ore: { name: 'Железная руда', icon: '◆', buyPrice: 0, sellPrice: 3, stack: 999, rarity: 'uncommon' },
+  heal_draught: { name: 'Алхимическое зелье здоровья', icon: '✚', buyPrice: 0, sellPrice: 4, stack: 20, rarity: 'uncommon', heal: 70, description: 'Восстанавливает до 70 здоровья.' },
+  swift_draught: { name: 'Зелье быстрого шага', icon: '➶', buyPrice: 0, sellPrice: 6, stack: 20, rarity: 'uncommon', buff: 'speed', durationMs: 30000, description: 'Ускоряет передвижение на 25% на 30 секунд.' },
+  night_draught: { name: 'Эликсир ночного зрения', icon: '☾', buyPrice: 0, sellPrice: 8, stack: 20, rarity: 'rare', buff: 'nightVision', durationMs: 180000, description: 'Осветляет ночной пейзаж на 3 минуты.' },
+  storm_ward: { name: 'Настой стойкости', icon: '⬟', buyPrice: 0, sellPrice: 4, stack: 20, rarity: 'uncommon',
+    buff: 'stormWard', durationMs: 60000, description: 'На 60 секунд снижает урон от отмеченных атак слизня, вепря и Куска грязи на 40%.' },
+  traveller_pouch: { name: 'Дорожная кожаная сумка', icon: '▣', buyPrice: 0, sellPrice: 45, stack: 5, rarity: 'rare', bagExpansion: true, description: 'Добавляет 4 ячейки в рюкзак, до 32.' },
+  trail_leather: { name: 'Кожанка следопыта', buyPrice: 0, sellPrice: 17, stack: 99, slot: 'chest', level: 4, rarity: 'uncommon', bonuses: { armor: 5, agility: 3 } },
+  oak_guard: { name: 'Дубовый шлем', buyPrice: 0, sellPrice: 43, stack: 99, slot: 'head', level: 10, rarity: 'rare', bonuses: { armor: 8, vitality: 5 } },
+  root_harness: { name: 'Доспех корневой стражи', buyPrice: 0, sellPrice: 90, stack: 99, slot: 'chest', level: 17, rarity: 'epic', bonuses: { armor: 15, vitality: 8, agility: 4 } },
+};
+
+const durabilityByRarity = { common: [50, 5], uncommon: [70, 10], rare: [90, 20], epic: [120, 45] };
+
+// Stable IDs are part of the save format. Rename them only with a migration.
+export const content = {
+  zones: {
+    village: { name: 'Тихий приют', bounds: 64, safe: false, spawn: { x: 0, z: 0 }, exits: {} },
+  },
+  progression: { maxLevel: 20, pointsPerLevel: 3, xpFactor: 30 },
+  movement: { runSpeed: 6, largeMapRunSpeed: 8.5, largeMapSize: 256 },
+  killXpMultiplier: .6,
+  npcRange: 5,
+  bagSlots: 16,
+  professions: PROFESSIONS,
+  recipes: RECIPES,
+  economy: { resetPrice: 750, bagPrices: [100, 500, 2000, 5000], maxBagSlots: 32, marketFeePercent: 5,
+    listingDurationMs: 48 * 60 * 60 * 1000, maxListingPrice: 1_000_000, maxListings: 20, speedMultiplier: 1.25 },
+  npcs: NPCS,
+  quests: QUESTS,
+  skills: SKILLS,
+  skillBranches: SKILL_BRANCHES,
+  skillTiers: { 1: { level: 2, points: 0 }, 2: { level: 5, points: 2 }, 3: { level: 9, points: 4 } },
+  skillResource: { name: 'Запас сил', max: 100, regen: 10 },
+  slots: { weapon: 'Оружие', head: 'Голова', chest: 'Доспех', trinket: 'Талисман' },
+  rarities: { common: { name: 'Обычный', color: '#d5ded8' }, uncommon: { name: 'Необычный', color: '#86cf8d' }, rare: { name: 'Редкий', color: '#7bbafa' }, epic: { name: 'Эпический', color: '#c59af4' } },
+  liveWorld: {
+    utcOffsetHours: 7, dayStartHour: 6, nightStartHour: 21, combatRecoveryDelay: 5,
+    nightSpawnEvery: 3, stormStarterRadius: 65, stormReplaces: ['slime', 'mossSlime', 'ancientSlime'],
+    events: WORLD_EVENTS, eclipseNode: ECLIPSE_NODE,
+  },
+  items: {
+    ...ECONOMY_ITEMS,
+    slimeGel: { name: 'Слизь', buyPrice: 4, sellPrice: 2, stack: 999, rarity: 'common', description: 'Реагент для зелий лечения, ночного зрения и настоя стойкости.' },
+    forestCrystal: { name: 'Лесной кристалл', buyPrice: 12, sellPrice: 3, stack: 999, rarity: 'uncommon', description: 'Кристалл из заросших глубин луга.' },
+    ancientCore: { name: 'Древнее ядро', buyPrice: 32, sellPrice: 8, stack: 999, rarity: 'rare', description: 'Сердцевина древнего слизня.' },
+    boarTusk: { name: 'Клык вепря', buyPrice: 8, sellPrice: 3, stack: 999, rarity: 'common', icon: '◢', description: 'Застёжка для кожанки следопыта.' },
+    boarHide: { name: 'Шкура вепря', buyPrice: 0, sellPrice: 4, stack: 999, rarity: 'common', icon: '▰', description: 'Прочная шкура для кожанки следопыта.' },
+    cursedStraw: { name: 'Проклятая солома', buyPrice: 12, sellPrice: 3, stack: 999, rarity: 'uncommon', icon: '≋', description: 'Сухие стебли шевелятся даже без ветра.' },
+    wolfPelt: { name: 'Шкура лесного волка', buyPrice: 20, sellPrice: 5, stack: 999, rarity: 'uncommon', icon: '▰', description: 'Густой серый мех с тёмной полосой вдоль спины.' },
+    heartwood: { name: 'Живая сердцевина', buyPrice: 32, sellPrice: 8, stack: 999, rarity: 'rare', icon: '◆', description: 'Кусок старой древесины, в котором всё ещё течёт сок.' },
+    acolyteRune: { name: 'Руна послушника', buyPrice: 40, sellPrice: 10, stack: 999, rarity: 'rare', icon: '✧', description: 'Осколок фокусирующего кристалла с посоха послушника.' },
+    trainingSword: { name: 'Учебный меч', buyPrice: 6, sellPrice: 1, stack: 99, slot: 'weapon', level: 1, rarity: 'common', bonuses: {} },
+    wornTunic: { name: 'Поношенная туника', buyPrice: 6, sellPrice: 1, stack: 99, slot: 'chest', level: 1, rarity: 'common', bonuses: { armor: 1 } },
+    ironSword: { name: 'Железный меч', buyPrice: 18, sellPrice: 4, stack: 99, slot: 'weapon', level: 1, rarity: 'common', bonuses: { attack: 3 } },
+    clothHood: { name: 'Капюшон путника', buyPrice: 12, sellPrice: 3, stack: 99, slot: 'head', level: 1, rarity: 'common', bonuses: { vitality: 1 } },
+    rangerVest: { name: 'Жилет следопыта', buyPrice: 29, sellPrice: 7, stack: 99, slot: 'chest', level: 2, rarity: 'uncommon', bonuses: { armor: 4, agility: 2 } },
+    mossBlade: { name: 'Клинок мшистого леса', buyPrice: 42, sellPrice: 10, stack: 99, slot: 'weapon', level: 3, rarity: 'uncommon', bonuses: { attack: 7, strength: 2 } },
+    guardianHelm: { name: 'Шлем хранителя', buyPrice: 38, sellPrice: 9, stack: 99, slot: 'head', level: 3, rarity: 'uncommon', bonuses: { armor: 3, vitality: 2 } },
+    amberCharm: { name: 'Янтарный оберег', buyPrice: 23, sellPrice: 5, stack: 99, slot: 'trinket', level: 2, rarity: 'uncommon', bonuses: { vitality: 2, agility: 1 } },
+    moonBlade: { name: 'Лунный клинок', buyPrice: 100, sellPrice: 25, stack: 99, slot: 'weapon', level: 5, rarity: 'rare', bonuses: { attack: 14, strength: 3, agility: 2 } },
+    guardianPlate: { name: 'Латы хранителя', buyPrice: 112, sellPrice: 28, stack: 99, slot: 'chest', level: 5, rarity: 'rare', bonuses: { armor: 9, vitality: 3 } },
+    starCharm: { name: 'Звезда приюта', buyPrice: 92, sellPrice: 23, stack: 99, slot: 'trinket', level: 5, rarity: 'rare', bonuses: { strength: 3, agility: 3 } },
+    dawnBlade: { name: 'Клинок рассвета', buyPrice: 220, sellPrice: 55, stack: 99, slot: 'weapon', level: 8, rarity: 'epic', bonuses: { attack: 24, strength: 5, agility: 4 } },
+    rootwardenCharm: { name: 'Сердце Корнегрыза', buyPrice: 360, sellPrice: 90, stack: 99, slot: 'trinket', level: 18, rarity: 'epic', bonuses: { vitality: 8, strength: 6 } },
+    mudNodule: { name: 'Грозовой комок', buyPrice: 16, sellPrice: 8, stack: 999, rarity: 'uncommon', icon: '◆', description: 'Осколок корки, необходимый для настоя стойкости.' },
+    eclipseShard: { name: 'Осколок затмения', buyPrice: 48, sellPrice: 12, stack: 99, rarity: 'rare', icon: '✦', description: 'Кристалл, который хранит лунный свет после затмения.' },
+    eclipseTonic: { name: 'Настой затмения', buyPrice: 9, sellPrice: 2, stack: 20, rarity: 'uncommon', icon: '✚', heal: 45, description: 'При использовании восстанавливает до 45 здоровья.' },
+  },
+  abilities: { strike: { range: 3, damage: 12, cooldown: 0.8 } },
+  lootTables: {
+    boar: { guaranteed: [{ item: 'boarTusk', quantity: 1 }, { item: 'boarHide', quantity: 1 }, { item: 'meadow_herb', quantity: 1 }], rolls: [{ item: null, weight: 65 }, { item: 'ironSword', weight: 17 }, { item: 'rangerVest', weight: 14 }, { item: 'mossBlade', weight: 4 }] },
+    scarecrow: { guaranteed: [{ item: 'cursedStraw', quantity: 1 }], rolls: [{ item: null, weight: 44 }, { item: 'guardianHelm', weight: 30 }, { item: 'amberCharm', weight: 20 }, { item: 'guardianPlate', weight: 6 }] },
+    wolf: { guaranteed: [{ item: 'wolfPelt', quantity: 1 }], rolls: [{ item: null, weight: 40 }, { item: 'rangerVest', weight: 30 }, { item: 'mossBlade', weight: 23 }, { item: 'moonBlade', weight: 7 }] },
+    stump: { guaranteed: [{ item: 'heartwood', quantity: 1 }, { item: 'oak_bark', quantity: 2 }, { item: 'iron_ore', quantity: 1 }], rolls: [{ item: null, weight: 40 }, { item: 'guardianPlate', weight: 34 }, { item: 'starCharm', weight: 23 }, { item: 'dawnBlade', weight: 3 }] },
+    acolyte: { guaranteed: [{ item: 'acolyteRune', quantity: 1 }], rolls: [{ item: null, weight: 36 }, { item: 'moonBlade', weight: 32 }, { item: 'starCharm', weight: 26 }, { item: 'dawnBlade', weight: 6 }] },
+    rootgnaw: { guaranteed: [{ item: 'dawnBlade', quantity: 1 }], rolls: [{ item: 'guardianPlate', weight: 50 }, { item: 'starCharm', weight: 30 }, { item: 'rootwardenCharm', weight: 20 }] },
+    meadow: { guaranteed: [{ item: 'slimeGel', quantity: 1 }], rolls: [{ item: null, weight: 52 }, { item: 'ironSword', weight: 9 }, { item: 'meadow_herb', weight: 26 }, { item: 'clothHood', weight: 10 }, { item: 'rangerVest', weight: 3 }] },
+    forest: { guaranteed: [{ item: 'slimeGel', quantity: 2 }, { item: 'forestCrystal', quantity: 1 }], rolls: [{ item: 'mossBlade', weight: 35 }, { item: 'guardianHelm', weight: 30 }, { item: 'amberCharm', weight: 20 }, { item: 'guardianPlate', weight: 10 }, { item: 'starCharm', weight: 5 }] },
+    ancient: { guaranteed: [{ item: 'ancientCore', quantity: 1 }], rolls: [{ item: 'moonBlade', weight: 40 }, { item: 'guardianPlate', weight: 30 }, { item: 'starCharm', weight: 25 }, { item: 'dawnBlade', weight: 5 }] },
+    stormMud: { guaranteed: [{ item: 'mudNodule', quantity: 1 }], rolls: [{ item: null, weight: 42 }, { item: 'rangerVest', weight: 25 }, { item: 'guardianHelm', weight: 16 }, { item: 'mossBlade', weight: 12 }, { item: 'guardianPlate', weight: 5 }] },
+    nightWisp: { guaranteed: [{ item: 'forestCrystal', quantity: 1 }, { item: 'mooncap', quantity: 1 }], rolls: [{ item: null, weight: 42 }, { item: 'amberCharm', weight: 32 }, { item: 'moonBlade', weight: 16 }, { item: 'starCharm', weight: 10 }] },
+    eclipse: { guaranteed: [{ item: 'eclipseTonic', quantity: 1 }], rolls: [{ item: 'eclipseShard', weight: 71 }, { item: 'moonBlade', weight: 12 }, { item: 'starCharm', weight: 12 }, { item: 'dawnBlade', weight: 5 }] },
+  },
+  monsters: {
+    slime: { name: 'Луговой слизень', level: 1, color: '#9bbd64', hp: 67, damage: 4, range: 2, speed: 2, aggro: 12, cooldown: 1.5, respawn: 15, xp: 15, lootTable: 'meadow',
+      ability: { kind: 'leap', trigger: 4.8, radius: 2.15, windup: .85, duration: .3, recovery: .9, interval: 2.65, damage: 18 } },
+    mossSlime: { name: 'Мшистый слизень', level: 3, color: '#4eab91', hp: 75, damage: 9, range: 2, speed: 2.3, aggro: 12, cooldown: 1.5, respawn: 20, xp: 35, lootTable: 'forest' },
+    ancientSlime: { name: 'Древний слизень', level: 6, color: '#a78bc4', hp: 180, damage: 16, range: 2.6, speed: 1.8, aggro: 14, cooldown: 1.7, respawn: 35, xp: 90, lootTable: 'ancient' },
+    mud_chunk: { name: 'Кусок грязи', phase: 'day', level: 4, color: '#91704d', scale: 1.24, hp: 148,
+      armor: 4, damage: 13, range: 2.35, speed: 1.75, aggro: 11, cooldown: 1.8, respawn: 26, xp: 49, lootTable: 'stormMud',
+      shell: { closedMultiplier: .68, exposedMultiplier: 1.3 },
+      ability: { kind: 'slam', trigger: 3.6, radius: 3.7, windup: 1.3, recovery: 1.7, interval: 5.2, damage: 36 } },
+    night_wisp: { name: 'Блуждающий огонёк', phase: 'night', level: 3, color: '#79d9ff', scale: .69, hp: 56,
+      damage: 8, range: 2.2, speed: 2.5, aggro: 13, cooldown: 1.5, respawn: 22, xp: 31, lootTable: 'nightWisp' },
+    ...MONSTERS,
+  },
+  spawns: [],
+};
+
+export const ITEMS = content.items;
+for (const item of Object.values(ITEMS)) {
+  if (item.slot) [item.maxDurability, item.repairCost] = durabilityByRarity[item.rarity];
+}

@@ -29,9 +29,9 @@ async function sendFunction(action, data, account = auth.currentUser) {
   if (!account) throw new Error('Войдите в аккаунт.');
   if(typeof navigator!=='undefined'&&navigator.onLine===false){const error=new Error('Нет интернета. Запрос не отправлен.');error.code='unavailable';throw error;}
   const token = await account.getIdToken();
-  const retryable = new Set(['profile','listSubjects','listSubjectTeachers','getSubjectContent','listMaterials',
+  const retryable = new Set(['profile','listSubjects','listSubjectTeachers','getSubjectContent','getMaterial','listMaterials',
     'listStudentTests','listTeacherTests','listStudents','getStudentAttempt','listActiveAttempts','listResults',
-    'getResult','listResultTests','getTestResults','exportTestResults','saveStudentDraft','submitStudentTest','listTeachers','getTeacherProfile','listSchedule','listScheduleGroups','getWeeklySchedule','listNotifications','listNotificationSubscriptions','listRoleChanges','listNews','registrationStatistics','listCuratorMessages','getOnlineStats','listSubjectJoinRequests','getCuratorChatSummary','markCuratorChatRead','getPushSettings','listRecoveryRequests','getMyEducation','getGroupLessonTimes','getLessonReminder','exportSchedule','searchPeople','getPerson','getPortalSettings','listAccounts','readNotifications']).has(action);
+    'getResult','listResultTests','getTestResults','exportTestResults','saveStudentDraft','submitStudentTest','listTeachers','getTeacherProfile','listDirectoryStudents','getDirectoryStudent','listSchedule','listScheduleGroups','getWeeklySchedule','listScheduleEditors','listScheduleEdits','previewScheduleImport','listNotifications','listNotificationSubscriptions','listRoleChanges','listNews','registrationStatistics','listCuratorMessages','getOnlineStats','listSubjectJoinRequests','getCuratorChatSummary','markCuratorChatRead','getPushSettings','listRecoveryRequests','getMyEducation','getGroupLessonTimes','getLessonReminder','exportSchedule','searchPeople','getPerson','getPortalSettings','listAccounts','listPlatformAudit','getMyPlatformSurvey','listPlatformSurvey','readNotifications']).has(action);
   for (let attempt = 0; ; attempt++) {
     let response, result;
     const controller=typeof AbortController!=='undefined'?new AbortController():null;
@@ -55,6 +55,7 @@ async function sendFunction(action, data, account = auth.currentUser) {
       continue;
     }
     if (!response.ok) {
+      if(typeof LocalAuthentication!=='undefined')LocalAuthentication.openReviewHold?.(result.code);
       const error = new Error(result.error || result.message || 'Сервер временно недоступен.');
       error.code = temporary?'unavailable':result.code;
       throw error;
@@ -63,7 +64,7 @@ async function sendFunction(action, data, account = auth.currentUser) {
   }
 }
 
-async function uploadAttachment(kind, file, context = {}) {
+async function uploadAttachment(kind, file, context = {}, action = 'createUpload') {
   const extension = file.name.split('.').pop().toLowerCase();
   const knownTypes = {
     pdf: 'application/pdf', doc: 'application/msword',
@@ -76,7 +77,7 @@ async function uploadAttachment(kind, file, context = {}) {
     avif: 'image/avif', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff'
   };
   const mime = file.type || knownTypes[extension];
-  const grant = await callFunction('createUpload', { kind, mime, size: file.size, ...context });
+  const grant = await callFunction(action, { kind, mime, size: file.size, ...context });
   const body = new FormData();
   body.append('cacheControl', '3600');
   body.append('', new Blob([file], { type: mime }), file.name);
@@ -90,13 +91,19 @@ async function uploadAttachment(kind, file, context = {}) {
 }
 
 function teacherProfileLinkId(){
-  const uid=new URLSearchParams(location.search).get('teacher')||'';
+  const params=new URLSearchParams(location.search);
+  const uid=params.get('teacher')||params.get('returnTeacher')||'';
   return /^[A-Za-z0-9_-]{1,128}$/.test(uid)?uid:'';
+}
+
+function surveyLinkRequested() {
+  return new URLSearchParams(location.search).get('open') === 'survey';
 }
 
 function cabinetPage(role,teacherId='') {
   const page=role === 'admin' ? 'admin.html' : role === 'teacher' ? 'teacher.html' : 'student.html';
-  return teacherId?page+'?teacher='+encodeURIComponent(teacherId):page;
+  if (teacherId) return page+'?teacher='+encodeURIComponent(teacherId);
+  return page+PageLinks.url(PageLinks.read(),page).search;
 }
 
 function showStatus(message) {
@@ -109,7 +116,7 @@ function watchCabinet(role, onReady) {
   auth.onAuthStateChanged(async (account) => {
     if (!account) {
       const teacher=teacherProfileLinkId();
-      location.replace(teacher?'index.html?teacher='+encodeURIComponent(teacher):'index.html');
+      location.replace(teacher?'index.html?teacher='+encodeURIComponent(teacher):PageLinks.url(PageLinks.read()).href);
       return;
     }
     try {
@@ -127,10 +134,12 @@ function watchCabinet(role, onReady) {
       document.querySelector('main').hidden = false;
       if(typeof AppConnection!=='undefined')AppConnection.ready();
       if (typeof Portal !== 'undefined') await Portal.init(profile);
-      await onReady();
-      const target=sessionStorage.getItem('lms-open-section');sessionStorage.removeItem('lms-open-section');const group=sessionStorage.getItem('lms-open-group');sessionStorage.removeItem('lms-open-group');if(target==='schedule'&&group&&/^[A-Za-z0-9_-]{1,128}$/.test(group))Schedule.selectGroup(group);
-      if(['home','schedule'].includes(target)||target==='curator-chat'&&['admin','curator'].includes(profile.role))Portal.navigate(target);
       const teacher=teacherProfileLinkId();
+      const route=!teacher?PageLinks.read():null;
+      const target=sessionStorage.getItem('lms-open-section');sessionStorage.removeItem('lms-open-section');const group=sessionStorage.getItem('lms-open-group');sessionStorage.removeItem('lms-open-group');if(target==='schedule'&&group&&/^[A-Za-z0-9_-]{1,128}$/.test(group))Schedule.selectGroup(group);
+      await onReady(route);
+      if(route)return;
+      if(['home','schedule','students','notifications'].includes(target)||target==='subjects'&&role==='teacher'||target==='curator-chat'&&['admin','curator'].includes(profile.role))Portal.navigate(target);
       if(teacher)Portal.openTeacher(teacher);
     } catch (error) {
       showStatus('Не удалось открыть кабинет. ' + error.message);

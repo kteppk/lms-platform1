@@ -8,6 +8,7 @@ let db,names,group,otherGroup;
 async function rpc(name,args){return(await db.query('select '+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') value',args.map(v=>v!==null&&typeof v==='object'?JSON.stringify(v):v))).rows[0].value;}
 const subscribe=(uid,scope='group',g=group,title=null,subjectId=null)=>rpc('add_notification_subscription',[uid,scope,scope==='mine'?null:g.id,subjectId,title]);
 const feed=async uid=>(await rpc('notification_feed',[uid,0])).rows;
+const flush=async minutes=>(await db.query("select public.flush_schedule_change_notifications(clock_timestamp()+$1*interval '1 minute') sent",[minutes])).rows[0].sent;
 const notices=async uid=>(await feed(uid)).filter(n=>n.category==='schedule');
 const save=(day,n,cell,old=null,g=group)=>rpc('save_schedule_cell',['admin',g.id,day,n,old?.id??null,old?.revision??0,cell]);
 before(async()=>{
@@ -60,17 +61,37 @@ test('only explicit group subscriptions deliver; repeated requests are idempoten
  await assert.rejects(subscribe('physics','subject',group,'Физика'),{code:'22023'});await assert.rejects(subscribe('outside','mine'),{code:'22023'});
  assert.equal((await rpc('list_notification_subscriptions',['math'])).length,0);assert.equal((await rpc('list_notification_subscriptions',['other'])).length,0);
  await save(1,2,{status:'lesson',title:'Математика',teacherId:'other',room:'12'});
+ await subscribe('outside');
+ assert.equal(await flush(29),0);
+ assert.equal((await notices('s')).length,0);
+ assert.equal(await flush(31),2);
  assert.equal((await notices('s')).length,1);assert.equal((await notices('t')).length,1);assert.equal((await notices('math')).length,0);assert.equal((await notices('other')).length,0);
+ assert.equal((await notices('outside')).length,0);
+ await db.query("delete from notification_subscriptions where user_id='outside'");
  await save(1,2,{status:'lesson',title:'Математика',room:'13'},null,otherGroup);assert.equal((await notices('s')).length,1);
 });
 
 test('group subscribers receive replacements and cancellations; unsubscribe stops future events',async()=>{
  const original=(await db.query('select * from weekly_schedule_cells where group_id=$1 and weekday=1 and lesson_number=2',[group.id])).rows[0];
  const changed=await save(1,2,{status:'lesson',title:'Физика',teacherId:'other',room:'26'},original);
- assert.equal((await notices('s')).length,2);assert.equal((await notices('t')).length,2);
- const cancelled=await save(1,2,{status:'free'},changed);assert.equal((await notices('s')).length,3);assert.ok((await notices('s')).some(n=>n.body.includes('Нет пары')));
- await db.query("delete from notification_subscriptions where user_id='s'");await save(1,3,{status:'lesson',title:'Математика',teacherId:'other'});
- assert.equal((await notices('s')).length,3);assert.equal((await notices('t')).length,4);assert.equal((await notices('math')).length,0);assert.equal((await notices('other')).length,0);assert.equal(cancelled.status,'free');
+ await db.query("update public.schedule_change_batches set last_changed_at=clock_timestamp()-interval '29 minutes' where group_id=$1",[group.id]);
+ const cancelled=await save(1,2,{status:'free'},changed);
+ assert.equal(await flush(2),0,'another edit moves the existing deadline');
+ assert.equal((await notices('s')).length,1);
+ await db.query("delete from notification_subscriptions where user_id='s'");
+ await rpc('save_push_device',['t','https://fcm.googleapis.com/fcm/send/schedule-batch','key','auth',true,false]);
+ assert.equal((await rpc('claim_browser_push',[])).length,0);
+ assert.equal(await flush(31),1);
+ assert.equal(await flush(31),0);
+ assert.equal((await notices('s')).length,1);assert.equal((await notices('t')).length,2);
+ assert.ok((await notices('t')).some(n=>n.context.changeCount===2));
+ const jobs=await rpc('claim_browser_push',[]);
+ assert.equal(jobs.length,1);assert.equal(jobs[0].payload.groupId,group.id);
+ const next=await save(1,3,{status:'lesson',title:'Математика',teacherId:'other'});
+ await save(1,3,{status:'free'},next);
+ await flush(31);
+ assert.equal((await notices('s')).length,1);assert.equal((await notices('t')).length,3);
+ assert.equal((await notices('math')).length,0);assert.equal((await notices('other')).length,0);assert.equal(cancelled.status,'free');
 });
 
 test('catalog/material edits create no global notifications; tables and RPCs are closed to direct clients',async()=>{

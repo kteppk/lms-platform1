@@ -1,0 +1,32 @@
+.game-window {
+  position: fixed;
+  max-height: calc(100dvh - 14px);
+}
+.game-window.npc-dialog {
+  inset: max(66px, env(safe-area-inset-top)) auto auto max(12px, env(safe-area-inset-left));
+  margin: 0;
+}
+.game-window.character-dialog[data-view="hero"] {
+  inset: max(74px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto auto;
+  margin: 0;
+}
+.game-window.character-dialog[data-view="hero"] .character-layout {
+  max-height: calc(100dvh - 130px);
+  overflow: auto;
+}
+.game-window.game-window-positioned,
+.game-window.game-window-positioned.character-dialog[data-view] {
+  right: auto;
+  bottom: auto;
+  margin: 0;
+}
+.game-window-handle { cursor: grab; touch-action: none; }
+.game-window-handle:active { cursor: grabbing; }
+#recover-inventory { bottom: max(164px, calc(env(safe-area-inset-bottom) + 154px)); background: #422558; }
+#toast { z-index: 90; }
+@media (max-height: 600px) {
+  .game-window.npc-dialog, .game-window.character-dialog[data-view="hero"] { top: max(12px, env(safe-area-inset-top)); }
+  .game-window.npc-dialog, .game-window.skill-dialog, .game-window.economy-dialog { width: min(74vw, 660px); }
+  .game-window.character-dialog[data-view="hero"] .character-layout { max-height: calc(100dvh - 78px); }
+  #recover-inventory { bottom: max(107px, calc(env(safe-area-inset-bottom) + 97px)); }
+}

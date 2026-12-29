@@ -6,12 +6,12 @@ const CuratorChatNotifications=(()=>{
  function paint(count){
   const value=Math.max(0,Number(count)||0),label=value>99?'99+':String(value);
   for(const node of document.querySelectorAll('.tabs [data-tab="curator-chat"],.mobile-menu-grid [data-mobile-tab="curator-chat"]')){
-   node.dataset.chatLabel='Чат кураторов';let badge=node.querySelector('[data-chat-unread]');
+   node.dataset.chatLabel='Чат сапёров';let badge=node.querySelector('[data-chat-unread]');
    if(!badge){badge=document.createElement('span');badge.className='chat-unread';badge.dataset.chatUnread='';badge.setAttribute('aria-hidden','true');node.append(' ',badge);}
-   badge.hidden=!value;badge.textContent=value?label:'';node.setAttribute('aria-label',`Чат кураторов: непрочитанных сообщений ${value}`);
+   badge.hidden=!value;badge.textContent=value?label:'';node.setAttribute('aria-label',`Чат сапёров: непрочитанных сообщений ${value}`);
   }
   if(typeof MobileNavigation!=='undefined')MobileNavigation.setChatUnread?.(value);
-  if(!value)document.querySelectorAll('[data-chat-toast]').forEach(n=>n.remove());
+  if(!value)document.querySelectorAll('[data-chat-toast]').forEach(n=>ToastMotion.dismiss(n));
  }
  function stop(){epoch++;person=null;ready=false;queued=false;notifyQueued=false;paint(0);document.querySelectorAll('[data-chat-unread]').forEach(n=>n.remove());}
  async function announce(data,token){
@@ -20,7 +20,7 @@ const CuratorChatNotifications=(()=>{
   const show=()=>{if(token!==epoch||person?.uid!==account||reading()||document.hidden)return;let stored=0n;
    try{stored=cursor(localStorage.getItem(key));}catch{}if(stored>=cursor(latest.id))return;
    try{localStorage.setItem(key,latest.id);}catch{}
-   const toast=Portal.toast('Новое сообщение в чате кураторов',`От: ${latest.authorName}. Непрочитанных: ${data.unreadCount}.`,'info','curator-chat');toast?.setAttribute('data-chat-toast','');
+   const toast=Portal.toast('Чат сапёров · '+latest.authorName,latest.preview||'Новое сообщение','info','curator-chat');toast?.setAttribute('data-chat-toast','');
   };
   if(navigator.locks?.request)await navigator.locks.request(key,show);else show();
  }

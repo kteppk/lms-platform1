@@ -1,34 +1,65 @@
 const ScheduleExport=(()=>{
  const days=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
- const minutes=s=>{const [h,m]=s.slice(0,5).split(':').map(Number);return h*60+m;};
- const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
- function timeLabel(start,end){if(!start||!end)return '';const s=minutes(start),e=minutes(end);return e-s===95?`${clock(s)}–${clock(s+45)} · перерыв 5 мин · ${clock(s+50)}–${clock(e)}`:`${start.slice(0,5)}–${end.slice(0,5)}`;}
+ function timeLabel(start,end){return start&&end?`${start.slice(0,5)}–${end.slice(0,5)}`:'';}
  const date=s=>new Date(s+'T12:00:00Z').toLocaleDateString('ru-RU',{timeZone:'UTC'});
+ const dataHeaders=['Группа','День','№ пары','Состояние','Предмет','Преподаватель','Кабинет','Начало','Окончание','Примечание'];
  function workbook(data){
-  const x=ResultsExport.xml,ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',sheets=[],files={},taken=new Set();
-  for(const [index,item] of data.groups.entries()){
-   const {group:g,cells,dated=[]}=item;let name=(g.name.replace(/[\\/*?:\[\]]/g,' ').replace(/^'+|'+$/g,'').trim()||'Группа').slice(0,31),original=name,n=1;while(taken.has(name.toLocaleLowerCase('ru')))name=original.slice(0,26)+' '+(++n);taken.add(name.toLocaleLowerCase('ru'));sheets.push({name,id:index+1});
-   const rows=[[`Расписание · группа ${g.name}${g.course?' · '+g.course+' курс':''}`],[g.program||'Специальность не указана'],[`Неделя с ${date(data.week)} · Выгружено ${new Date(data.generatedAt).toLocaleString('ru-RU',{timeZone:'Asia/Krasnoyarsk'})} (Кызыл)`],['Одна пара — два урока по 45 минут с перерывом 5 минут. Сохранённая выгрузка может устареть.'],['День','№ пары','Предмет','Преподаватель','Кабинет','Начало','Окончание','Время уроков / примечание']],merges=[1,2,3,4].map(r=>`A${r}:H${r}`);
-   const count=cells.some(c=>c.weekday===7)?7:6;
-   for(let day=1;day<=count;day++){
-    const startRow=rows.length+1;for(let slot=1;slot<=g.lessons_per_day;slot++){
-     const c=cells.find(c=>c.weekday===day&&c.lesson_number===slot),lesson=c?.status==='lesson';
-     rows.push([slot===1?days[day-1]:'',slot,!c?'Не заполнено':lesson?c.title:'Нет пары',lesson?c.teacher_label:'',lesson?c.room:'',lesson?c.starts_at?.slice(0,5):'',lesson?c.ends_at?.slice(0,5):'',lesson?[timeLabel(c.starts_at,c.ends_at),c.note].filter(Boolean).join('\n'):'']);
-    }if(g.lessons_per_day>1)merges.push(`A${startRow}:A${rows.length}`);
+  const x=ResultsExport.xml,ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',sheets=[],files={},taken=new Set(['данные','history']);
+  const writeSheet=(name,rows,widths,header,merges=[],print=false)=>{
+   const id=sheets.length+1,last=String.fromCharCode(64+widths.length),area='A1:'+last+rows.length;
+   sheets.push({name,id,header,print});
+   const body=rows.map((cells,i)=>{
+    const row=i+1,style=row===header?2:row<header?1:0;
+    const height=print?Math.max(24,Math.min(220,15*(1+Math.ceil(String(cells[2]||'').length/61)+(String(cells[2]||'').match(/\n/g)?.length??0)) )):24;
+    return `<row r="${row}" ht="${height}" customHeight="1">${cells.map((v,c)=>{
+     const ref=String.fromCharCode(65+c)+row;
+     return typeof v==='number'?`<c r="${ref}" s="${style}"><v>${v}</v></c>`:`<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${x(v??'')}</t></is></c>`;
+    }).join('')}</row>`;
+   }).join('');
+   files[`xl/worksheets/sheet${id}.xml`]=`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="${ns}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="${area}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${header}" topLeftCell="A${header+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData>${merges.length?`<mergeCells count="${merges.length}">${merges.map(ref=>`<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`:''}${!print?`<autoFilter ref="${area}"/>`:''}<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.1" footer="0.1"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  };
+  const dataRows=[dataHeaders];
+  for(const {group:g,cells,dated=[]} of data.groups){
+   let name=(g.name.replace(/[\\/*?:\[\]]/g,' ').trim().slice(0,31).replace(/^'+|'+$/g,'')||'Группа'),base=name,n=1;
+   while(taken.has(name.toLocaleLowerCase('ru')))name=base.slice(0,26)+' '+(++n);
+   taken.add(name.toLocaleLowerCase('ru'));
+   const rows=[[`Расписание · группа ${g.name}${g.course?' · '+g.course+' курс':''}`],[g.program||''],
+    [`Основное расписание повторяется еженедельно · выгрузка на неделю с ${date(data.week)}`],
+    ['День','№ пары','Предмет · преподаватель · время','Кабинет']];
+   const merges=['A1:D1','A2:D2','A3:D3'];
+   const bySlot=new Map(cells.map(c=>[`${c.weekday}:${c.lesson_number}`,c]));
+   const dayCount=cells.some(c=>c.weekday===7)?7:6;
+   for(let day=1;day<=dayCount;day++){
+    const first=rows.length+1;
+    for(let slot=1;slot<=g.lessons_per_day;slot++){
+     const c=bySlot.get(`${day}:${slot}`),lesson=c?.status==='lesson';
+     const detail=lesson?[c.title,c.teacher_label,timeLabel(c.starts_at,c.ends_at),c.note].filter(Boolean).join('\n'):c?'Нет пары':'Не заполнено';
+     rows.push([slot===1?days[day-1]:'',slot,detail,lesson?c.room:'']);
+     if(c)dataRows.push([g.name,days[day-1],slot,lesson?'Занятие':'Нет пары',c.title,c.teacher_label,c.room,
+      c.custom_starts_at?.slice(0,5),c.custom_ends_at?.slice(0,5),c.note]);
+    }
+    if(g.lessons_per_day>1)merges.push(`A${first}:A${rows.length}`);
    }
-   if(dated.length){rows.push(['Дополнительные занятия на выбранной неделе']);for(const d of dated)rows.push([date(d.lesson_date),'',d.title,'',d.room,d.starts_at.slice(0,5),d.ends_at.slice(0,5),[timeLabel(d.starts_at,d.ends_at),d.note].filter(Boolean).join('\n')]);}
-   const body=rows.map((r,i)=>`<row r="${i+1}" ht="${i<5?32:Math.max(44,Math.min(240,Math.ceil(Math.max(String(r[2]||'').length/26,String(r[7]||'').length/37))*15))}" customHeight="1">${r.map((v,c)=>{const ref=String.fromCharCode(65+c)+(i+1),style=i<2?1:i===4?2:0;return typeof v==='number'?`<c r="${ref}" s="${style}"><v>${v}</v></c>`:`<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${x(v??'')}</t></is></c>`;}).join('')}</row>`).join('');
-   files[`xl/worksheets/sheet${index+1}.xml`]=`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="${ns}"><dimension ref="A1:H${rows.length}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${[19,9,36,26,12,12,12,48].map((w,c)=>`<col min="${c+1}" max="${c+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData><mergeCells count="${merges.length}">${merges.map(ref=>`<mergeCell ref="${ref}"/>`).join('')}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.1" footer="0.1"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+   if(dated.length){
+    rows.push(['Дополнительные занятия на выбранной неделе']);
+    merges.push(`A${rows.length}:D${rows.length}`);
+    for(const d of dated)rows.push([date(d.lesson_date),'',[d.title,timeLabel(d.starts_at,d.ends_at),d.note].filter(Boolean).join('\n'),d.room]);
+   }
+   writeSheet(name,rows,[19,8,57,10],4,merges,true);
   }
-  if(!sheets.length)throw Error('Нет групп для выгрузки.');
+  writeSheet('Данные',dataRows,[19,17,9,14,34,25,12,12,12,30],1);
   files['[Content_Types].xml']=`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats-package/2006/content-types"/>`.replace('http://schemas.openxmlformats-package/2006/content-types','http://schemas.openxmlformats.org/package/2006/content-types').replace('/>',`><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map(s=>`<Override PartName="/xl/worksheets/sheet${s.id}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`);
   files['_rels/.rels']='<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="book" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
-  files['xl/workbook.xml']=`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(s=>`<sheet name="${x(s.name)}" sheetId="${s.id}" r:id="sheet${s.id}"/>`).join('')}</sheets><definedNames>${sheets.map((s,i)=>`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${x(s.name.replaceAll("'","''"))}'!$1:$5</definedName>`).join('')}</definedNames></workbook>`;
+  files['xl/workbook.xml']=`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(s=>`<sheet name="${x(s.name)}" sheetId="${s.id}" r:id="sheet${s.id}"/>`).join('')}</sheets><definedNames>${sheets.filter(s=>s.print).map((s,i)=>`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${x(s.name.replaceAll("'","''"))}'!$1:$${s.header}</definedName>`).join('')}</definedNames></workbook>`;
   files['xl/_rels/workbook.xml.rels']=`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map(s=>`<Relationship Id="sheet${s.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${s.id}.xml"/>`).join('')}<Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
   files['xl/styles.xml']=`<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="${ns}"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6E4DA"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFB9B7AE"/></left><right style="thin"><color rgb="FFB9B7AE"/></right><top style="thin"><color rgb="FFB9B7AE"/></top><bottom style="thin"><color rgb="FFB9B7AE"/></bottom></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return ResultsExport.pack(files);
  }
- function download(data){const blob=workbook(data),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`Расписание — ${data.groups.length===1?data.groups[0].group.name:'все группы'} — ${data.week}.xlsx`.replace(/[<>:"/\\|?*]/g,' ');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
- return {workbook,download,timeLabel};
+ function download(data){
+  const url=URL.createObjectURL(workbook(data)),a=document.createElement('a');a.href=url;
+  a.download=data.groups.length?`Расписание — ${data.groups.length===1?data.groups[0].group.name:'все группы'} — ${data.week}.xlsx`.replace(/[<>:"/\\|?*]/g,' '):'Шаблон импорта расписания.xlsx';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }
+ return {workbook,download,timeLabel,dataHeaders,days};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=ScheduleExport;

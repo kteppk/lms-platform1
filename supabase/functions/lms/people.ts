@@ -21,9 +21,26 @@ export async function removeUnusedPhoto(db:SupabaseClient,path:string){
   if(avatar||document)return false;
   await dataOf(db.storage.from(bucket).remove([path]));return true;
 }
+export async function studentDirectory(db:SupabaseClient,input:Input,publicView:boolean){
+  const offset=input.offset??0,course=input.course??null;
+  if(typeof offset!=='number'||!Number.isSafeInteger(offset)||offset<0||offset>100000)invalid('Некорректная страница.');
+  if(course!==null&&(typeof course!=='number'||!Number.isInteger(course)||course<1||course>6))invalid('Некорректный курс.');
+  return dataOf(db.rpc('read_student_directory',{p_public:publicView,p_search:text(input.search??'',160,'Поиск',true),
+    p_group:input.groupId?id(input.groupId):null,p_course:course,p_offset:offset}));
+}
+export async function studentDirectoryProfile(db:SupabaseClient,input:Input,publicView:boolean){
+  const uid=id(input.studentId);
+  const profile=await dataOf(db.rpc('read_student_directory_profile',{p_student:uid,p_public:publicView}));
+  if(!profile)missing('Профиль студента недоступен.');
+  if(publicView)return profile;
+  const {avatarUrl}=await ownAvatar(db,uid).catch(()=>({avatarUrl:null}));
+  return {...profile,avatarUrl};
+}
 export async function peopleAction(db:SupabaseClient,actor:Actor,action:unknown,input:Input):Promise<{data:unknown}|null>{
   let data:unknown;
   switch(action){
+    case 'listDirectoryStudents':data=await studentDirectory(db,input,false);break;
+    case 'getDirectoryStudent':data=await studentDirectoryProfile(db,input,false);break;
     case 'searchPeople':{
       const offset=input.offset??0;
       if(typeof offset!=='number'||!Number.isSafeInteger(offset)||offset<0||offset>100000)invalid('Некорректная страница.');
@@ -42,7 +59,11 @@ export async function peopleAction(db:SupabaseClient,actor:Actor,action:unknown,
       data={...p,role:role?.role??'student',avatarUrl:photo.avatarUrl,hasTeacherProfile:!!teacher,education,professional};break;
     }
     case 'getMyEducation':{
-      const [profile,groups]=await Promise.all([dataOf(db.rpc('read_education_profile',{p_actor:actor.uid,p_user:actor.uid})),dataOf(db.from('study_groups').select('id,name,course,program').order('name'))]);data={profile,groups:groups??[]};break;
+      const [profile,groups]=await Promise.all([
+        dataOf(db.rpc('read_education_profile',{p_actor:actor.uid,p_user:actor.uid})),
+        dataOf(db.from('study_groups').select('id,name,course,program').order('name')),
+      ]);
+      data={profile,groups:groups??[]};break;
     }
     case 'saveMyEducation':{
       const date=(v:unknown)=>{if(v==null||v==='')return null;if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)invalid('Проверьте дату.');return v;};

@@ -25,6 +25,10 @@ test('catalog retains archived/deleted tests and empty owned tests without expos
   const teacher=await rpc('list_result_tests',['t',true]);assert.deepEqual(teacher.map(t=>t.id).sort(),['deleted','empty','quiz']);
   assert.equal(teacher.find(t=>t.id==='quiz').state,'archived');assert.equal(teacher.find(t=>t.id==='deleted').state,'retained');
   const student=await rpc('list_result_tests',['s2',false]);assert.deepEqual(student.map(t=>t.id),['quiz']);
+  assert.deepEqual([student[0].last_status,student[0].last_score,student[0].last_total],['graded',85,100]);
+  const pending=(await rpc('list_result_tests',['s1',false])).find(t=>t.id==='quiz');
+  assert.deepEqual([pending.last_status,pending.last_score,pending.last_total],['pending_review',null,null]);
+  assert.equal(teacher.find(t=>t.id==='quiz').last_score,null);
   assert.equal((await db.query('select count(*)::int n from test_results')).rows[0].n,5);
 });
 test('latest is chosen per student before status filtering; attempt numbers cover complete history',async()=>{

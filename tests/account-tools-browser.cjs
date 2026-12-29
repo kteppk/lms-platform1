@@ -19,7 +19,9 @@ module.exports=async({teacher,student,other,admin,stamp,outputDir,password,allow
  assert.equal((await rpc(student,'saveMyAvatar',{path:target.uid+'/foreign',revision:0})).code,'invalid-argument');
  const bytes=Buffer.from(await student.evaluate(()=>{const c=document.createElement('canvas');c.width=800;c.height=600;const ctx=c.getContext('2d');ctx.fillStyle='#914b37';ctx.fillRect(0,0,800,600);return c.toDataURL('image/png').split(',')[1];}),'base64');
  for(const [index,p] of [student,teacher,admin].entries()){
-  await nav(p,'profile');await p.locator('#accountPhoto').waitFor();await p.setViewportSize({width:390,height:844});
+  await nav(p,'profile');await p.setViewportSize({width:390,height:844});
+  if(p===student)await p.locator('.student-photo-editor summary').click();
+  await p.locator('#accountPhoto').waitFor();
   if(index===0)await p.locator('[data-photo-paste]').evaluate((node,bytes)=>{const data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],'pasted.png',{type:'image/png'}));node.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},Array.from(bytes));
   else await p.locator('#accountPhoto').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:bytes});
   await p.getByRole('button',{name:'Сохранить фотографию',exact:true}).click();await p.locator('[data-photo-status]').filter({hasText:'Фотография сохранена.'}).waitFor();
@@ -28,7 +30,9 @@ module.exports=async({teacher,student,other,admin,stamp,outputDir,password,allow
   if(index===1){const listed=(await rpc(student,'listTeachers')).data.find(t=>t.id===photo.uid);assert.ok(listed.avatarUrl);const professional=(await rpc(student,'getTeacherProfile',{teacherId:photo.uid})).data;assert.ok(professional.avatarUrl);
    const saved=await rpc(p,'saveTeacherProfile',{teacherId:photo.uid,position:'Преподаватель проверки',bio:'',education:'',qualification:'',experienceYears:null,revision:professional.revision});assert.ok(saved.data,saved.message);assert.ok((await rpc(student,'getTeacherProfile',{teacherId:photo.uid})).data.avatarUrl,'creating a professional profile preserves the common account photo');}
   assert.equal((await rpc(p,'saveMyAvatar',{path:null,revision:0})).code,'conflict');
-  await p.reload();await p.locator('#content h2').first().waitFor();await nav(p,'profile');await p.getByRole('button',{name:'Убрать фотографию',exact:true}).waitFor();
+  await p.reload();await p.locator('#content h2').first().waitFor();await nav(p,'profile');
+  if(p===student)await p.locator('.student-photo-editor summary').click();
+  await p.getByRole('button',{name:'Убрать фотографию',exact:true}).waitFor();
   if(outputDir){fs.mkdirSync(outputDir,{recursive:true});await p.screenshot({path:path.join(outputDir,['student','teacher','admin'][index]+'-profile-mobile.png'),fullPage:true});}
   await p.getByRole('button',{name:'Убрать фотографию',exact:true}).click();await p.locator('[data-photo-status]').filter({hasText:'Фотография удалена.'}).waitFor();assert.equal((await rpc(p,'profile')).data.avatarUrl,null);assert.equal((await p.request.get(photo.avatarUrl)).ok(),false);
   await p.setViewportSize({width:1280,height:900});

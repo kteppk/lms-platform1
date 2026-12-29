@@ -1,7 +1,7 @@
 const AppConnection=(()=>{
   const prefix='lms-reference-v1:',ownerKey='lms-reference-owner-v1',modeKey='lms-reference-mode-v1';
   const policies={listScheduleGroups:300000,getWeeklySchedule:30000,listSchedule:30000,listSubjects:60000,listNews:60000};
-  const reads=new Set(['profile','listSubjects','listSubjectTeachers','getSubjectContent','listMaterials','listStudentTests','listTeacherTests','listStudents','getStudentAttempt','listActiveAttempts','listResults','getResult','listResultTests','getTestResults','exportTestResults','listTeachers','getTeacherProfile','listSchedule','listScheduleGroups','getWeeklySchedule','listNotifications','listNotificationSubscriptions','listRoleChanges','listNews','registrationStatistics','searchPeople','getPerson','getMyEducation','getGroupLessonTimes','getLessonReminder','exportSchedule','getPushSettings','listCuratorMessages','getOnlineStats','listSubjectJoinRequests','getCuratorChatSummary','getPortalSettings','listAccounts']);
+  const reads=new Set(['profile','listSubjects','listSubjectTeachers','getSubjectContent','listMaterials','listStudentTests','listTeacherTests','listStudents','getStudentAttempt','listActiveAttempts','listResults','getResult','listResultTests','getTestResults','exportTestResults','listTeachers','getTeacherProfile','listDirectoryStudents','getDirectoryStudent','listSchedule','listScheduleGroups','getWeeklySchedule','listScheduleEditors','listScheduleEdits','previewScheduleImport','listNotifications','listNotificationSubscriptions','listRoleChanges','listNews','registrationStatistics','searchPeople','getPerson','getMyEducation','getGroupLessonTimes','getLessonReminder','exportSchedule','getPushSettings','listCuratorMessages','getOnlineStats','listSubjectJoinRequests','getCuratorChatSummary','getPortalSettings','listAccounts','listPlatformAudit','getMyPlatformSurvey','listPlatformSurvey']);
   const memory=new Map(),pending=new Map();let owner=null,epoch=0;
   const online=()=>navigator.onLine!==false;
   const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -32,7 +32,7 @@ const AppConnection=(()=>{
     if(!online()){if(cached)return clone(cached,true);throw networkError();}
     if(cached&&!options.fresh&&!cached.refresh&&Date.now()-cached.savedAt<policies[action])return clone(cached,false);
     const id=uid+':'+key(action,data);let task=reads.has(action)?pending.get(id):null;
-    if(!task){task=send().then(value=>{if(policies[action])store(action,data,value,uid,generation);else if(!reads.has(action)&&!['saveStudentDraft','submitStudentTest','readNotifications','readAllNotifications','markCuratorChatRead','addNotificationSubscription','removeNotificationSubscription'].includes(action))invalidate();return value;});if(reads.has(action)){pending.set(id,task);task.finally(()=>{if(pending.get(id)===task)pending.delete(id);}).catch(()=>{});}}
+    if(!task){task=send().then(value=>{if(policies[action])store(action,data,value,uid,generation);else if(!reads.has(action)&&!['openPlatformSection','saveStudentDraft','submitStudentTest','readNotifications','readAllNotifications','markCuratorChatRead','addNotificationSubscription','removeNotificationSubscription'].includes(action))invalidate();return value;});if(reads.has(action)){pending.set(id,task);task.finally(()=>{if(pending.get(id)===task)pending.delete(id);}).catch(()=>{});}}
     if(!cached)return task;
     if(options.fresh)return task.catch(error=>{if(recoverable(error))return clone(cached,true);throw error;});
     let usedCache=false,timer;
@@ -53,38 +53,18 @@ const AppConnection=(()=>{
   }
   function status(){const bar=document.getElementById('connectionStatus');if(!bar)return;bar.hidden=online();bar.textContent='Нет интернета. Доступны ранее сохранённые расписания и справочные данные. Отправка работ требует подключения.';}
   function ready(){document.getElementById('appLoading')?.remove();document.getElementById('connectionRecovery')?.remove();}
-  function canReload(){
-    if(document.hidden||!online()||document.querySelector('main[hidden]'))return false;
-    if(document.querySelector('#test-answers')&&typeof attempt!=='undefined'&&attempt&&!attempt.result)return false;
-    if(typeof Realtime!=='undefined')return Realtime.safe(document.body);
-    return !document.querySelector('dialog[open]')&&![...document.querySelectorAll('form input')].some(input=>
-      !input.closest('[hidden],.hidden')&&(input.type==='checkbox'?input.checked!==input.defaultChecked:input.value!==input.defaultValue));
-  }
   function manageUpdates(){
     const serviceWorker=navigator.serviceWorker;
     if(!serviceWorker)return;
-    let controller=serviceWorker.controller,needsReload=false;
-    function apply(){
-      if(!needsReload||!canReload())return;
-      needsReload=false;
-      location.reload();
-    }
-    serviceWorker.addEventListener('controllerchange',()=>{
-      const next=serviceWorker.controller;
-      if(next&&controller&&next!==controller)needsReload=true;
-      controller=next;
-      apply();
-    });
+    // Download the next version in the background; the open page keeps its state.
     serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(registration=>{
       function check(){
-        apply();
         if(!document.hidden&&online())registration.update().catch(()=>{});
       }
       document.addEventListener('visibilitychange',check);
       window.addEventListener('online',check);
       registration.waiting?.postMessage({type:'ACTIVATE_UPDATE'});
       setInterval(check,60000);
-      setInterval(apply,1000);
     }).catch(()=>{});
   }
   document.addEventListener('click',event=>{

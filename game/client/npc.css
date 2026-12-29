@@ -1,0 +1,63 @@
+.coin-value { color: #edcc79; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bag-footer { display: flex; justify-content: space-between; align-items: center; padding-right: 10px; }
+#quest-tracker { max-height: 28vh; overflow: auto; }
+#quest-tracker[hidden] { display: none; }
+#quest-tracker > strong { color: #e6ca82; font: bold 15px var(--font-interface); }
+#quest-list { padding: 0; margin: 8px 0 0; list-style: none; }
+#quest-list li { display: grid; gap: 2px; padding: 4px 0 5px 9px; border-left: 2px solid #9a8855; }
+#quest-list li + li { margin-top: 5px; }
+#quest-list li.ready { border-color: #efc767; }
+#quest-list strong { font: 15px var(--font-quest); color: #f0dfab; }
+#quest-list span { font: 12px var(--font-detail); color: #ddddc3; }
+.npc-dialog {
+  width: min(568px, calc(100vw - 30px));
+  max-height: min(84dvh, 690px);
+  overflow: auto;
+  padding: 0;
+  color: #ede3c8;
+  border: 3px ridge #8e7851;
+  border-radius: 6px;
+  background: #19231b;
+  box-shadow: 0 0 0 2px #0e120d, 0 14px 36px #000b;
+}
+.npc-dialog::backdrop { background: #10151080; }
+.npc-heading {
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px;
+  position: sticky; top: 0; z-index: 1;
+  padding: 8px 13px; border-bottom: 1px solid #927952;
+  background: linear-gradient(#393b29, #23281c); color: #f4d791;
+}
+.npc-heading h2 { margin: 0; font: bold 21px var(--font-interface); }
+#npc-close { width: 35px; height: 32px; border: 1px solid #9a7850; background: #542f22; color: inherit; font-size: 21px; }
+.npc-scroll { padding: 0 14px; }
+.npc-scroll > p { margin: 10px 0; font: 14px/1.35 var(--font-detail); }
+#npc-range-note, #npc-feedback { color: #eace85; }
+.npc-quest, .npc-stock { border: 1px solid #78643d; border-radius: 3px; padding: 10px; min-width: 0; background: #111911; }
+.npc-quest + .npc-quest { margin-top: 7px; }
+.npc-stock h3 { margin: 0; color: #efd080; font: bold 16px var(--font-interface); }
+.npc-quest p { margin: 6px 0; font-size: 13px; }
+.npc-progress { color: #c5d5ad; }
+.npc-reward { display: flex; align-items: center; gap: 9px; margin: 7px 0; font-size: 12px; }
+.npc-reward .npc-item { width: 37px; height: 37px; }
+.npc-shelves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.npc-item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; margin-top: 8px; }
+.npc-item-cell { display: grid; justify-items: center; gap: 2px; font-size: 11px; }
+.npc-item-grid .npc-item { width: 44px; height: 44px; }
+.npc-item-grid p { grid-column: 1/-1; margin: 4px 0; font-size: 12px; }
+#npc-item-info { position: fixed; inset: auto; width: min(230px, calc(100vw - 24px)); }
+#npc-item-info[data-pinned="false"] { pointer-events: none; }
+#npc-item-info[hidden] { display: none; }
+@media (pointer: coarse), (max-height: 600px) {
+  #quest-tracker:not([hidden]) { display: block; position: fixed; top: auto; bottom: 127px; width: 145px; right: max(10px, env(safe-area-inset-right)); padding: 4px 6px; }
+  #quest-tracker > strong { font-size: 12px; }
+  #quest-list { margin-top: 3px; }
+  #quest-list li { padding: 2px 0 2px 4px; }
+  #quest-list strong { font-size: 12px; }
+  #quest-list span { font-size: 11px; }
+  .npc-dialog { max-height: 90dvh; }
+}
+.npc-sell-stack { display: block; width: 100%; margin-top: 5px; }
+.npc-quest h3 { margin: 0; color: #efd080; font: 18px/1.12 var(--font-quest); }
+.npc-quest-description { white-space: pre-line; font-family: var(--font-detail); }
+body { -webkit-user-select: none; user-select: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }

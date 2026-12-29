@@ -61,9 +61,9 @@ module.exports=async({admin,teacher,student,stamp,screenshotDir})=>{
   await slot(admin).filter({hasText:'Нет пары'}).waitFor();
   for(const page of [teacher,student]){
     await page.reload();await page.getByRole('heading',{name:'Главная',exact:true}).waitFor();await nav(page);
-    await page.locator('#schedule-day-1 tbody tr').nth(3).getByText('Нет пары',{exact:true}).waitFor();
+    await page.locator('#schedule-day-1 tbody tr').nth(3).getByText('Нету пары',{exact:true}).waitFor();
     assert.equal(await page.locator('#scheduleGroupSelect').inputValue(),groupId);
-    assert.equal(await page.locator('#schedule-day-1 tbody tr').nth(0).getByText('Не заполнено',{exact:true}).count(),1);
+    assert.equal(await page.locator('#schedule-day-1 tbody tr').nth(0).getByText('Нету пары',{exact:true}).count(),1);
     const cell=(await rpc(page,'getWeeklySchedule',{groupId})).data.cells[0];assert.equal(cell.status,'free');assert.equal(cell.title,'');
     await select(page,second.id);await page.locator('.schedule-week-grid strong').filter({hasText:foreign}).waitFor();
     assert.equal(await page.locator('.schedule-week-grid').getByText(title,{exact:true}).count(),0);

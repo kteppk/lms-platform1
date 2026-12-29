@@ -4,8 +4,9 @@ module.exports=async({admin,teacher,student,other,outputDir})=>{
  const baseline=(await rpc(other,'listNotifications')).unreadCount;
  for(const [role,page] of [['student',student],['teacher',teacher],['admin',admin]]){
   await page.evaluate(()=>document.querySelector('.tabs [data-tab="home"]').click());await page.getByRole('heading',{name:'Новости',exact:true}).waitFor();
-  assert.equal(await page.locator('[data-news-action="refresh-home"]').isVisible(),false);
-  await page.getByRole('button',{name:'Действия с новостями',exact:true}).click();await page.getByRole('button',{name:'Обновить новости',exact:true}).waitFor();await page.keyboard.press('Escape');
+  const refresh=page.getByRole('button',{name:'Обновить новости',exact:true});
+  assert.equal(await refresh.isVisible(),true);
+  await refresh.click();await page.locator('.news-feed > [data-news-feed] .news-items').waitFor();
   for(const width of [320,360,390,430,600,768,1024,1440]){
    await page.setViewportSize({width,height:900});await page.locator('#notificationButton').click();const dialog=page.locator('#notificationsDialog');await dialog.locator('.notice-card').first().waitFor();
    const close=dialog.locator('[data-portal="close-dialog"]'),toggle=dialog.locator('.dialog-heading [data-action-menu-toggle]');

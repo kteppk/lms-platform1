@@ -1,7 +1,11 @@
 let currentTab = 'home';
 let attempt = null;
 let attemptTab = null;
+let attemptSubject = null;
 let subjectView = null;
+let allSubjects = false;
+const subjectCatalogState = { mine: { query: '', position: null }, all: { query: '', position: null } };
+const mySubjects = subjects => subjects.filter(subject => subject.forMyGroup);
 let startingTest = false;
 let submitting = false;
 let timerInterval;
@@ -9,11 +13,20 @@ let draftTimer;
 let draftPromise = null;
 const content = document.getElementById('content');
 
-function switchTab(tab, button) {
+function switchTab(tab, button, keepSubject = false) {
+  rememberSubjectCatalog();
+  if (tab === 'subjects' && !keepSubject) {
+    subjectView = null;
+    allSubjects = false;
+  }
   currentTab = tab;
   document.querySelectorAll('.tab-btn').forEach(item => item.classList.toggle('active', item === button));
-  render().catch(showError);
+  return render().catch(showError);
 }
+
+const studentSubjectRoute = () => subjectView || (allSubjects ? { section: 'subjects', catalog: 'all' } : null);
+const attemptVisible = () => currentTab === attemptTab && attempt && (attemptTab !== 'subjects' ||
+  attemptSubject?.subjectId === subjectView?.subjectId && attemptSubject?.teacherId === subjectView?.teacherId);
 
 function showError(error) {
   showStatus(error.message);
@@ -21,7 +34,7 @@ function showError(error) {
 
 async function render() {
   showStatus('');
-  if (currentTab === attemptTab && attempt) {
+  if (attemptVisible()) {
     if (attempt.result) renderResult(attempt.result);
     else renderTest();
     return;
@@ -29,12 +42,15 @@ async function render() {
 
   if (await Portal.render(currentTab, content)) return;
   if (currentTab === 'results') { await Gradebook.render(content, false); return; }
+  if (currentTab === 'lectures') { StudentMaterials.render(content, mySubjects); return; }
 
   if (currentTab === 'subjects') {
-    const back = subjectView?.fromProfile ? 'К предметам преподавателя' : subjectView?.fromChooser ? 'К преподавателям' : 'К предметам';
+    rememberSubjectCatalog();
+    const back = subjectView?.fromProfile ? 'К предметам преподавателя' : subjectView?.fromChooser ? 'К преподавателям' : allSubjects ? 'К каталогу' : 'К моим предметам';
     content.innerHTML = `${subjectView ?
       `<button type="button" class="tab-btn" onclick="backFromSubject()">← ${back}</button>` :
-      '<h2 style="margin-bottom:16px">Предметы</h2>'}
+      `<div class="learning-page-heading"><h2>${allSubjects ? 'Все предметы' : 'Мои предметы'}</h2>
+        ${allSubjects ? PageLinks.link({section:'subjects'},'← К моим предметам') : PageLinks.link({section:'subjects',catalog:'all'},'Все предметы')}</div>`}
       <div aria-live="polite">Загрузка…</div>`;
     const list = content.lastElementChild;
     try {
@@ -48,22 +64,17 @@ async function render() {
     return;
   }
 
-  const titles = { lectures: 'Доступные материалы', tests: 'Доступные тесты' };
-  content.innerHTML = `<h2 style="margin-bottom:16px">${titles[currentTab]}</h2><div>Загрузка…</div>`;
+  if(currentTab!=='tests')return;
+  content.innerHTML = '<h2 style="margin-bottom:16px">Доступные тесты</h2><div aria-live="polite">Загрузка…</div>';
   const list = content.lastElementChild;
-  const tab = currentTab;
-
-  if (tab === 'tests') {
+  try {
     const tests = await callFunction('listStudentTests');
-    list.innerHTML = testCards(tests) || '<p>Нет тестов</p>';
-    return;
+    if (list.isConnected) list.innerHTML = testCards(tests) || '<p class="empty-state">Пока нет доступных тестов.</p>';
+  } catch {
+    if (!list.isConnected) return;
+    list.innerHTML = '<p role="alert">Не удалось загрузить тесты.</p><button type="button" class="secondary">Повторить</button>';
+    list.querySelector('button').onclick = () => render().catch(showError);
   }
-
-  if(tab!=='lectures')return;
-  const [lectures,pdfs]=await Promise.all([callFunction('listMaterials',{kind:'lectures'}),callFunction('listMaterials',{kind:'books'})]);
-  if(!list.isConnected)return;
-  const materials=[...lectures.map(d=>({...d,_legacyPdf:false})),...pdfs.map(d=>({...d,_legacyPdf:true}))].sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
-  list.innerHTML=materials.map(data=>`<article class="item"><h3>${escapeHtml(data.title)}</h3><div class="meta">Преподаватель: ${escapeHtml(data.teacherName)} · ${new Date(data.createdAt).toLocaleString('ru-RU')}</div>${data.author?`<p class="meta">Автор: ${escapeHtml(data.author)}</p>`:''}<p class="subject-description">${escapeHtml(data._legacyPdf?data.description:data.text)}</p>${(data._legacyPdf?[data.fileUrl]:data.files??[]).map((url,i)=>`<p>${materialLink(url,data._legacyPdf?'Открыть PDF':'Открыть файл '+(i+1))}</p>`).join('')}</article>`).join('')||'<p>Материалов пока нет.</p>';
 }
 
 function testCards(tests) {
@@ -75,13 +86,32 @@ function testCards(tests) {
     </div>`).join('');
 }
 
+function rememberSubjectCatalog(openingCard=false) {
+  const search=content.querySelector('#subjectSearch');
+  const mode=search?.closest('[data-student-subject-catalog]')?.dataset.studentSubjectCatalog;
+  if(!mode)return;
+  const state=subjectCatalogState[mode];
+  state.query=search.value;
+  if(openingCard)state.position=window.scrollY;
+}
+
 async function renderSubjectView(list) {
   const selection = subjectView;
   if (!selection) {
     const subjects = await callFunction('listSubjects');
-    list.innerHTML = AppConnection.note(subjects)+SubjectSearch.catalog(subjects,subject=>
-      `<button class="primary" data-id="${escapeHtml(subject.id)}" onclick="openSubject(this)">Открыть предмет</button>`);
-    SubjectSearch.update();
+    if (!list.isConnected) return;
+    const openButton=subject=>`<button class="primary" data-id="${escapeHtml(subject.id)}" onclick="openSubject(this)">Открыть предмет</button>`;
+    const mode=allSubjects?'all':'mine';
+    const state=subjectCatalogState[mode];
+    list.dataset.studentSubjectCatalog=mode;
+    list.innerHTML=AppConnection.note(subjects)+SubjectSearch.toolbar()+SubjectSearch.cards(
+      allSubjects?subjects:mySubjects(subjects),openButton,true,
+      allSubjects?'Предметов пока нет.':'Для вашей группы пока нет подтверждённых предметов.');
+    list.querySelector('#subjectSearch').value=state.query;
+    SubjectSearch.update(true);
+    const position=state.position;
+    state.position=null;
+    if(position!==null)requestAnimationFrame(()=>{if(list.isConnected)window.scrollTo(0,position);});
     return;
   }
 
@@ -89,6 +119,7 @@ async function renderSubjectView(list) {
     const page = await callFunction('getSubjectContent', {
       subjectId: selection.subjectId, teacherId: selection.teacherId
     });
+    if (!list.isConnected) return;
     list.innerHTML = SubjectContent.render(page,testCards);
     return;
   }
@@ -97,22 +128,17 @@ async function renderSubjectView(list) {
   if (!list.isConnected) return;
   if (teachers.length === 1) {
     subjectView = { subjectId: subject.id, teacherId: teachers[0].id, fromChooser: false };
+    Portal.address(subjectView,true);
     await render();
     return;
   }
 
-  list.innerHTML = `<h2 class="subject-heading">${escapeHtml(subject.title)}</h2>
-    <p class="subject-description">${escapeHtml(subject.description)}</p>
-    ${teachers.length ? '<h3 style="margin:16px 0 12px">Выберите преподавателя</h3>' : ''}
-    <div class="subjects-grid">${teachers.map(teacher => `
-      <article class="item subject-card">
-        <div class="subject-heading">${SubjectContent.avatar(teacher.name)}<h3>${escapeHtml(teacher.name)}</h3></div>
-        <div class="actions"><button class="primary" data-id="${escapeHtml(teacher.id)}" onclick="chooseInstructor(this)">Выбрать</button>
-        ${ActionMenu.render(`<button type="button" data-id="${escapeHtml(teacher.id)}" onclick="Portal.openTeacher(this.dataset.id)">О преподавателе</button>`,'Действия с преподавателем')}</div>
-      </article>`).join('') || '<p>У этого предмета пока нет преподавателей.</p>'}</div>`;
+  list.innerHTML = SubjectContent.chooser({subject,teachers},teacher=>
+    `<button class="primary" data-id="${escapeHtml(teacher.id)}" onclick="chooseInstructor(this)">Выбрать</button>`);
 }
 
 function openSubject(button) {
+  rememberSubjectCatalog(true);
   subjectView = { subjectId: button.dataset.id };
   render().catch(showError);
 }
@@ -123,8 +149,18 @@ function chooseInstructor(button) {
 }
 
 function openInstructorSubject(subjectId,teacherId) {
-  subjectView={subjectId,teacherId,fromProfile:true};
-  Portal.navigate('subjects');
+  return openLinkedSubject({subjectId,teacherId,fromProfile:true});
+}
+
+function openLinkedSubject(route) {
+  subjectView=route;
+  return switchTab('subjects',document.querySelector('.tabs [data-tab="subjects"]'),true);
+}
+
+function openStudentSubjectCatalog(){
+  subjectView=null;
+  allSubjects=true;
+  return switchTab('subjects',document.querySelector('.tabs [data-tab="subjects"]'),true);
 }
 
 function backFromSubject() {
@@ -206,6 +242,7 @@ async function adoptAttempt(data, tab, selection) {
   attempt = { ...data, answers: data.answers ?? {}, pendingPhotos: new Map(), dirty: false,
     endsAt: data.remainingMs === null ? null : performance.now() + data.remainingMs };
   attemptTab = tab;
+  attemptSubject = selection;
   subjectView = selection;
   let conflict = false;
   try {
@@ -218,6 +255,7 @@ async function adoptAttempt(data, tab, selection) {
     sessionStorage.setItem(sessionKey(), JSON.stringify({ id: data.attemptId, tab, selection }));
   } catch { /* Server restoration still works when browser storage is disabled. */ }
   currentTab = tab;
+  Portal.address(selection||{section:tab});
   document.querySelectorAll('.tabs .tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('onclick')?.includes("'" + tab + "'")));
   await render();
   if (conflict) showStatus('На сервере более новая версия ответов. Локальная копия сохранена; перед продолжением скачайте её для сверки.');
@@ -247,15 +285,22 @@ function downloadLocalDraft() {
   const a = document.createElement('a'); a.href = url; a.download = 'my-draft.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-async function initializeStudent() {
+async function initializeStudent(initialRoute) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(sessionKey()) || 'null');
-    if (saved) {
+    const sameAttemptPage = !initialRoute || saved?.tab === 'tests' && initialRoute.section === 'tests' ||
+      Boolean(initialRoute.subjectId && saved?.selection?.subjectId === initialRoute.subjectId &&
+        saved.selection.teacherId === initialRoute.teacherId);
+    if (saved && sameAttemptPage) {
       const data = await callFunction('getStudentAttempt', { attemptId: saved.id });
       await adoptAttempt(data, saved.tab === 'subjects' ? 'subjects' : 'tests', saved.selection);
       return;
     }
   } catch { try { sessionStorage.removeItem(sessionKey()); } catch {} }
+  if (initialRoute) {
+    await Portal.openRoute(initialRoute,true);
+    return refreshActiveAttempts().catch(showError);
+  }
   await render();
   await refreshActiveAttempts();
 }
@@ -388,6 +433,7 @@ async function returnToTests() {
   clearInterval(timerInterval);
   attempt = null;
   attemptTab = null;
+  attemptSubject = null;
   try { sessionStorage.removeItem(sessionKey()); } catch {}
   await render().catch(showError);
   await refreshActiveAttempts().catch(showError);
@@ -396,10 +442,10 @@ async function returnToTests() {
 watchCabinet('student', initializeStudent);
 document.addEventListener('lms-live-update',event=>{
   const changed=event.detail.topics;if(!changed.some(t=>['resync','content','results','people'].includes(t)))return;
-  if(currentTab===attemptTab&&attempt){
+  if(attemptVisible()){
     if(attempt.result&&changed.some(t=>['resync','results'].includes(t))){const active=attempt;
       callFunction('getStudentAttempt',{attemptId:active.attemptId}).then(data=>{if(attempt===active&&currentTab===attemptTab&&data.result){active.result=data.result;renderResult(data.result);}}).catch(()=>{});
     }return;
   }
-  const tab=currentTab;if(['subjects','lectures','tests'].includes(tab))Realtime.update('student-learning',content,()=>currentTab===tab&&!(currentTab===attemptTab&&attempt)?render():undefined);
+  const tab=currentTab;if(['subjects','lectures','tests'].includes(tab))Realtime.update('student-learning',content,()=>currentTab===tab&&!attemptVisible()?render():undefined);
 });
