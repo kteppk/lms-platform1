@@ -50,17 +50,16 @@ test('generated offline manifest is valid, contains local authentication and no 
  for(const file of context.assets){assert.ok(!/^https?:/.test(file));assert.ok(!file.includes('/functions/v1/')&&!file.includes('/storage/v1/'));assert.ok(fs.existsSync(file.split('?')[0]),file);}
  new vm.Script(fs.readFileSync('sw.js','utf8'));
 });
-test('a newly activated shell refreshes an open page after pending edits are safe',async()=>{
- const listeners={},intervals=new Map();let safe=true,reloads=0,checks=0;
+test('a new static version downloads without reloading the open page',async()=>{
+ const listeners={},intervals=new Map();let reloads=0,checks=0;
  const serviceWorker={controller:null,addEventListener:(name,fn)=>listeners[name]=fn,register:async()=>({update:async()=>{checks++;}})};
- client({navigator:{onLine:true,serviceWorker},Realtime:{safe:()=>safe},
+ client({navigator:{onLine:true,serviceWorker},
   document:{hidden:false,body:{},addEventListener:(name,fn)=>listeners[name]=fn,querySelector:()=>null},
   window:{addEventListener:(name,fn)=>listeners[name]=fn},location:{reload:()=>{reloads++;}},
   setInterval:(fn,ms)=>intervals.set(ms,fn)});
  listeners.load();await Promise.resolve();
- serviceWorker.controller={version:'first'};listeners.controllerchange();assert.equal(reloads,0);
+ serviceWorker.controller={version:'first'};listeners.controllerchange?.();assert.equal(reloads,0);
  intervals.get(60000)();assert.equal(checks,1);
- safe=false;serviceWorker.controller={version:'next'};listeners.controllerchange();assert.equal(reloads,0);
- safe=true;intervals.get(1000)();intervals.get(1000)();assert.equal(reloads,1);
- serviceWorker.controller={version:'later'};listeners.controllerchange();assert.equal(reloads,2);
+ serviceWorker.controller={version:'next'};listeners.controllerchange?.();assert.equal(reloads,0);
+ assert.equal(intervals.has(1000),false);
 });

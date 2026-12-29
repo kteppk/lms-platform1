@@ -1,0 +1,123 @@
+:root {
+  --chat-bottom: max(16px, calc(env(safe-area-inset-bottom) + 10px));
+  --chat-history-height: clamp(76px, 17dvh, 132px);
+  --chat-width: clamp(176px, calc(50vw - 367px), 350px);
+}
+
+.game-chat {
+  position: fixed;
+  z-index: 6;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: var(--chat-bottom);
+  width: var(--chat-width);
+  color: #f3f0e6;
+  background: linear-gradient(105deg, #101911e8, #172017b9);
+  border: 1px solid #9f895b87;
+  border-radius: 7px 7px 4px 4px;
+  box-shadow: 0 5px 16px #0006, inset 0 0 0 1px #0008;
+  font: 13px/1.45 var(--font-detail);
+}
+
+.game-chat[data-composing="true"] { z-index: 9; }
+.combat-log { width: var(--chat-width); bottom: calc(var(--chat-bottom) + var(--chat-history-height) + 45px); }
+body.chat-composing .combat-log { bottom: calc(var(--chat-bottom) + var(--chat-history-height) + 108px); }
+.chat-bar, .chat-tabs { display: flex; align-items: center; }
+.chat-bar { justify-content: space-between; gap: 4px; padding: 3px; border-bottom: 1px solid #85734d6e; }
+.chat-tabs { gap: 2px; }
+.chat-tabs button, .chat-open, .chat-compose button {
+  min-height: 25px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #e8d8ae;
+  background: transparent;
+  font-family: var(--font-interface);
+  font-size: 12px;
+}
+
+.chat-tabs button[aria-pressed="true"], .chat-tabs button:hover { border-color: #937347ad; background: #66533357; color: #fff0c1; }
+.chat-open {
+  display: inline-flex;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+  border-color: #816b488c;
+  background: linear-gradient(#344333, #1c291f);
+}
+.chat-open:hover, .chat-compose button:hover { border-color: #dcba7c; color: #fff6cd; }
+.chat-open kbd { font: 10px/1.2 var(--font-detail); }
+.chat-glyph {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 11px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font: bold 10px/8px var(--font-detail);
+}
+.chat-glyph::after {
+  position: absolute;
+  bottom: -3px;
+  left: 3px;
+  width: 4px;
+  height: 4px;
+  border-left: 1px solid currentColor;
+  transform: skewY(-35deg);
+  content: '';
+}
+
+.chat-log {
+  height: var(--chat-history-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #827255 #171c16;
+  padding: 4px 8px;
+  text-shadow: 0 1px 2px #000;
+}
+.chat-log p { margin: 2px 0; overflow-wrap: anywhere; }
+.chat-log [data-channel="say"] { color: #fffefa; }
+.chat-log [data-channel="world"] { color: #ffc38b; }
+.chat-log [data-channel="system"] { color: #f7d870; }
+.chat-sender { font-weight: 650; }
+
+.chat-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px;
+  border-top: 1px solid #85734d6e;
+  padding: 4px;
+}
+.chat-compose input {
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid #98855c9c;
+  border-radius: 4px;
+  color: #fff5e4;
+  background: #101810;
+  font: 13px var(--font-detail);
+}
+.chat-compose input:focus-visible { outline-offset: 0; }
+.chat-compose button { border-color: #937447; background: #2d3b2a; }
+.chat-compose [data-chat-error] { grid-column: 1/-1; margin: 0; padding: 0 3px; color: #ffc0a1; font-size: 11px; }
+
+@media (max-width: 1150px) { :root { --chat-width: clamp(176px, calc(50vw - 335px), 350px); } }
+@media (max-width: 1050px) { .chat-open kbd { display: none; } }
+
+@media (max-width: 600px), (pointer: coarse) {
+  .game-chat { width: min(300px, calc(100vw - 36px)); }
+  .game-chat[data-composing="false"] {
+    width: auto;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .game-chat[data-composing="false"] :is(.chat-tabs, .chat-log) { display: none; }
+  .game-chat[data-composing="false"] .chat-bar { border: 0; padding: 0; }
+  .chat-open { width: 36px; min-height: 34px; padding: 0; }
+  .chat-open kbd { display: none; }
+  .chat-compose input { font-size: 16px; }
+  body.chat-composing .touch-pad { visibility: hidden; }
+  .combat-log { bottom: max(63px, calc(env(safe-area-inset-bottom) + 54px)); }
+}

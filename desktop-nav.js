@@ -1,8 +1,49 @@
 const DesktopNavigation=(()=>{
  let close=()=>{};
+ function sectionSidebar(tabs,groups){
+  const nav=document.createElement('nav');
+  nav.className='student-sidebar';
+  nav.setAttribute('aria-label','Разделы кабинета');
+  for(const entries of groups){
+   const list=document.createElement('ul');
+   list.className='student-sidebar-group';
+   for(const [section,label] of entries){
+    const source=tabs.querySelector(`[data-tab="${section}"]`);
+    if(!source)continue;
+    const item=document.createElement('li'),link=document.createElement('a');
+    link.href=PageLinks.url({section},location.pathname).href;
+    link.dataset.pageLink='';
+    link.textContent=label;
+    const sync=()=>{
+     if(source.classList.contains('active'))link.setAttribute('aria-current','page');
+     else link.removeAttribute('aria-current');
+     if(section==='curator-chat'){
+      const badge=source.querySelector('[data-chat-unread]');
+      link.textContent=label+(badge&&!badge.hidden?' · '+badge.textContent:'');
+     }
+    };
+    new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['class','hidden'],childList:true,subtree:true,characterData:true});
+    sync();
+    item.append(link);list.append(item);
+   }
+   if(list.childElementCount)nav.append(list);
+  }
+  tabs.before(nav);
+ }
  function init(){
   const nav=document.querySelector('main > .tabs');
-  if(!nav||nav.querySelector('.desktop-nav-toggle'))return;
+  const header=document.querySelector('body > header'),account=header?.querySelector('.user-info');
+  if(!nav||!account)return;
+  if(nav.hasAttribute('data-student-navigation'))return sectionSidebar(nav,[
+   [['home','Главная'],['schedule','Расписание'],['subjects','Мои предметы'],['lectures','Материалы'],['tests','Тесты'],['results','Результаты']],
+   [['teachers','Преподаватели'],['help','Помощь']],
+   [['students','Студенты'],['curator-chat','Чат сапёров']],
+  ]);
+  if(nav.hasAttribute('data-teacher-navigation'))return sectionSidebar(nav,[
+   [['home','Главная'],['subjects','Мои предметы'],['lectures','Материалы'],['tests','Тесты'],['journal','Результаты тестов'],['students','Студенты'],['schedule','Расписание']],
+   [['teachers','Преподаватели'],['help','Помощь']],
+   [['curator-chat','Чат сапёров']],
+  ]);
   const desktop=matchMedia('(min-width:1025px)');
   const toggle=document.createElement('button');
   toggle.type='button';toggle.className='desktop-nav-toggle ui-icon-button';
@@ -15,6 +56,7 @@ const DesktopNavigation=(()=>{
    (node.dataset.tab==='profile'||node.matches('[data-site-version]')?footer:links).append(node);
   }
   panel.append(links,footer);nav.append(toggle,panel);
+  account.before(nav);
   document.body.classList.add('has-desktop-navigation');
   let pinned=false,timer,hoverTimer;
   close=(restore=false)=>{
@@ -56,7 +98,6 @@ const DesktopNavigation=(()=>{
   });
   desktop.addEventListener('change',()=>close());
   window.addEventListener('resize',fit,{passive:true});
-  window.addEventListener('scroll',fit,{passive:true});
  }
  return {init,close:()=>close()};
 })();

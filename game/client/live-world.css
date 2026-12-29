@@ -1,0 +1,73 @@
+.live-world {
+  --event-accent: #eac37a;
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  top: max(84px, calc(env(safe-area-inset-top) + 78px));
+  transform: translateX(-50%);
+  color: #efe3c3;
+}
+
+.live-world[data-phase="night"] { --event-accent: #b4c9fa; }
+.live-world[data-event="STORM"] { --event-accent: #b9d7eb; }
+.live-world[data-event="BLOOD_MOON"] { --event-accent: #ffa18e; }
+.live-world[data-event="ECLIPSE"] { --event-accent: #b5bbff; }
+
+.world-clock {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid #817653;
+  border-radius: 6px 2px;
+  background: var(--ui-grain), linear-gradient(#32402d, #131e16);
+  box-shadow: inset 0 0 0 1px #a49e6b27, 0 3px 8px #0008;
+  font: 600 12px/1.2 var(--font-detail);
+  font-variant-numeric: tabular-nums;
+}
+
+.world-clock:hover { border-color: var(--event-accent); }
+.world-clock [data-phase-icon] { font: 17px/1 var(--font-symbol); color: var(--event-accent); }
+.world-clock [data-event-timer] {
+  border-inline-start: 1px solid #a697655e;
+  padding-inline-start: 7px;
+  color: var(--event-accent);
+}
+
+.world-event-info {
+  --rarity: var(--event-accent);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(265px, calc(100vw - 20px));
+  overflow: visible;
+}
+
+.world-event-info .item-name { font-size: 15px; }
+.world-collect {
+  position: fixed;
+  z-index: 3;
+  left: 50%;
+  bottom: max(105px, calc(env(safe-area-inset-bottom) + 95px));
+  transform: translateX(-50%);
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid #a998b9;
+  border-radius: 5px;
+  background: linear-gradient(#414765, #202238);
+  color: #f3e7fb;
+  font: 600 12px var(--font-detail);
+}
+.world-collect:hover { background: #505576; }
+.world-collect:active { transform: translate(-50%, 1px); }
+.world-collect kbd { padding: 0 4px; margin-right: 3px; border: 1px solid #d5c7de75; border-radius: 2px; }
+
+@media (max-width: 1150px) { .live-world { top: 64px; } }
+@media (max-width: 1000px) and (max-height: 600px) {
+  .live-world { top: 118px; }
+  .world-clock { min-height: 27px; font-size: 11px; }
+  .world-collect { bottom: max(69px, calc(env(safe-area-inset-bottom) + 59px)); }
+}
+@media (pointer: coarse) { .world-collect kbd { display: none; } }

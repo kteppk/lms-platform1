@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Железный страж — процедурный воин</title>
+<link rel="icon" href="data:,">
+<style>
+  *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#ede2c8;font-family:Georgia,serif}canvas{display:block;width:100%;height:100%;touch-action:none}
+  header{position:absolute;left:5vw;top:7vh;max-width:300px;pointer-events:none}small{color:#bda272;font:11px system-ui;letter-spacing:.25em}h1{font-size:clamp(24px,3.3vw,48px);line-height:1.08;font-weight:normal;margin:18px 0}p{color:#a9b2b7;font:14px/1.7 system-ui;max-width:240px}.rule{height:2px;background:linear-gradient(90deg,#bc9553,transparent);width:160px;margin:24px 0}
+  nav{position:absolute;right:4vw;top:6vh;display:flex;gap:8px}button{background:#19252d;border:1px solid #756548;color:#e8d8b2;font:14px Georgia;padding:12px 18px;cursor:pointer}button:hover{background:#2b3a42}button[aria-pressed=true]{border-color:#d8b26d;box-shadow:inset 0 0 18px #c8a15118}footer{position:absolute;bottom:4vh;left:5vw;color:#9aa8b1;font:12px system-ui;letter-spacing:.03em;pointer-events:none}#stats{position:absolute;right:4vw;bottom:4vh;color:#a39882;font:12px system-ui}
+  @media(max-width:700px){header{top:4vh}h1{font-size:26px}header p,.rule{display:none}nav{top:auto;bottom:8vh;right:4vw}footer{font-size:10px;bottom:3vh}#stats{bottom:3vh;font-size:10px}}
+</style>
+<canvas id="view" aria-label="Интерактивная трёхмерная модель воина"></canvas>
+<header><small>ПРОЦЕДУРНЫЙ ПЕРСОНАЖ / 01</small><h1>Железный<br>страж</h1><div class="rule"></div></header>
+<nav><button id="motion" aria-pressed="false">Запустить бег</button><button id="shadows" aria-pressed="true">Тени</button></nav>
+<footer>Потяни, чтобы повернуть · Колесо — масштаб · Пробел — бег</footer><div id="stats"></div>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { createWoWCharacter } from '/wow-character.mjs';
+
+const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('view'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
+const scene=new THREE.Scene();scene.background=new THREE.Color('#101820');scene.fog=new THREE.Fog('#101820',12,28);
+const camera=new THREE.PerspectiveCamera(36,1,.1,50);
+scene.add(new THREE.HemisphereLight('#b4cddd','#25252b',2.4));
+const key=new THREE.DirectionalLight('#ffe2b0',4);key.position.set(-3,7,-5);key.castShadow=true;
+key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-4,right:4,top:5,bottom:-4,near:.1,far:20});key.shadow.bias=-.0005;key.shadow.normalBias=.025;scene.add(key);
+const rim=new THREE.DirectionalLight('#72cce9',3.5);rim.position.set(4,5,4);scene.add(rim);
+const floor=new THREE.Mesh(new THREE.CircleGeometry(18,64),new THREE.MeshStandardMaterial({color:'#18242d',roughness:.94}));floor.rotation.x=-Math.PI/2;floor.position.y=-.2;floor.receiveShadow=true;scene.add(floor);
+const plinth=new THREE.Mesh(new THREE.CylinderGeometry(2.8,2.95,.18,48),new THREE.MeshStandardMaterial({color:'#26303a',roughness:.85,metalness:.18}));plinth.position.y=-.1;plinth.receiveShadow=true;scene.add(plinth);
+const border=new THREE.Mesh(new THREE.TorusGeometry(2.72,.018,4,64),new THREE.MeshStandardMaterial({color:'#8c7148',roughness:.7,metalness:.5}));border.rotation.x=Math.PI/2;border.position.y=-.002;scene.add(border);
+const character=createWoWCharacter();scene.add(character.mesh);
+let moving=false,distance=10.4,angle=-.46,drag=null;
+function setMoving(value){moving=Boolean(value);const b=document.getElementById('motion');b.textContent=moving?'Остановить бег':'Запустить бег';b.setAttribute('aria-pressed',moving);}
+function setShadows(value){renderer.shadowMap.enabled=Boolean(value);document.getElementById('shadows').setAttribute('aria-pressed',Boolean(value));scene.traverse(o=>{if(o.material)o.material.needsUpdate=true;});}
+document.getElementById('motion').onclick=()=>setMoving(!moving);
+document.getElementById('shadows').onclick=()=>setShadows(!renderer.shadowMap.enabled);
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();setMoving(!moving);}});
+renderer.domElement.addEventListener('pointerdown',e=>{drag={id:e.pointerId,x:e.clientX,angle};renderer.domElement.setPointerCapture(e.pointerId);});
+renderer.domElement.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)angle=drag.angle+(e.clientX-drag.x)*.009;});
+renderer.domElement.addEventListener('pointerup',()=>drag=null);renderer.domElement.addEventListener('pointercancel',()=>drag=null);
+renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();distance=THREE.MathUtils.clamp(distance+e.deltaY*.008,6,14);},{passive:false});
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}addEventListener('resize',resize);resize();
+let triangles=0,meshes=0;character.mesh.traverse(o=>{if(o.isMesh){meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;}});
+document.getElementById('stats').textContent=`${triangles.toLocaleString('ru-RU')} треугольников · ${meshes} мешей · 6 Canvas-текстур`;
+window.warriorPreview={character,scene,camera,renderer,setMoving,setShadows};
+const started=performance.now();
+renderer.setAnimationLoop(now=>{character.updateAnimation((now-started)/1000,moving);character.mesh.rotation.y=angle;camera.position.set(distance*.48,distance*.35,-distance*.8);camera.lookAt(innerWidth>700?.64:0,1.85,0);renderer.render(scene,camera);});
+addEventListener('pagehide',()=>{renderer.setAnimationLoop(null);character.dispose();for(const object of [floor,plinth,border]){object.geometry.dispose();object.material.dispose();}renderer.dispose();},{once:true});
+</script>
+</html>

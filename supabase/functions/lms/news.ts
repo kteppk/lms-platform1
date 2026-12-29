@@ -55,7 +55,7 @@ export async function newsAction(db:SupabaseClient,actor:Actor,action:unknown,in
       data=await dataOf(db.rpc('set_news_like',{p_user:actor.uid,p_post:id(input.id),p_liked:input.liked}));break;
     }
     case 'saveNewsPost':{
-      if(!['admin','curator'].includes(actor.role))throw new ApiError(403,'permission-denied','Публикации доступны администраторам и кураторам.');
+      if(!['admin','curator'].includes(actor.role))throw new ApiError(403,'permission-denied','Публикации доступны администраторам и сапёрам.');
       if(!['site','college'].includes(String(input.channel))||!['news','announcement','update'].includes(String(input.kind)))invalid('Выберите ленту и тип публикации.');
       if(input.id&&(!Number.isInteger(input.revision)||Number(input.revision)<0))invalid('Обновите новость.');
       const args={p_actor:actor.uid,p_id:input.id?id(input.id):null,p_revision:input.id?input.revision:0,

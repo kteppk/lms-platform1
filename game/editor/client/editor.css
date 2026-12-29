@@ -1,0 +1,115 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.4 var(--font-interface);
+  background: #131b21;
+  color: #eef0e6;
+  --panel: #202b31;
+  --line: #3d4b50;
+  --muted: #b6c2c1;
+  --accent: #dfbd83;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, input {
+  min-height: 34px;
+  border: 1px solid #516063;
+  border-radius: 5px;
+  background: #263439;
+  padding: 6px 11px;
+}
+button { cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: #34464d; border-color: #788985; }
+button:disabled { opacity: .5; cursor: progress; }
+button.primary { background: var(--accent); border-color: #f0ce96; color: #27241d; font-weight: 650; }
+button.primary:hover:not(:disabled) { background: #edce9d; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #f0ce96; outline-offset: 2px; }
+input { background: #162125; }
+a { color: #d0d9d0; }
+input::placeholder { color: #a5b2b2; }
+.editor { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 560px; height: 100dvh; }
+.toolbar, .documents, .identity, .status-bar, .panel-heading { display: flex; align-items: center; }
+.toolbar { justify-content: space-between; gap: 18px; padding: 15px 22px; border-bottom: 1px solid var(--line); }
+.identity { gap: 12px; }
+.brand-mark {
+  background: #35362e; border: 1px solid #796745; color: var(--accent); border-radius: 8px;
+  width: 37px; height: 37px; display: grid; place-items: center; flex: none; font-size: 25px;
+}
+h1, h2, p { margin: 0; }
+h1 { font: 700 15px/1.18 var(--font-display); color: #f6e8cf; white-space: nowrap; }
+h2 { font-size: 14px; font-weight: 650; }
+.identity p { color: var(--muted); font: 13px var(--font-detail); margin-top: 4px; }
+.documents { gap: 8px; flex-wrap: wrap; }
+.documents input { width: min(25vw, 270px); }
+.workspace { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 294px; }
+.view { position: relative; overflow: hidden; min-height: 0; background: #33434b; }
+.view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.view-mode, .coordinates, .center {
+  position: absolute; z-index: 1; color: #f2eee1; border: 1px solid #6d7776; background: #182328eb; border-radius: 5px;
+}
+.view-mode { top: 16px; left: 16px; padding: 6px 10px; font-size: 12px; }
+.center { top: 16px; right: 16px; font-size: 12px; min-height: 30px; }
+.coordinates { bottom: 16px; left: 16px; padding: 5px 9px; font: 11px/1.4 var(--font-detail); font-variant-numeric: tabular-nums; }
+.reticle { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); color: #fff5d3; font-size: 24px; pointer-events: none; }
+.panel { background: var(--panel); border-left: 1px solid var(--line); min-width: 0; overflow: auto; padding: 17px 16px; }
+.panel-heading { justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.panel-heading button { min-height: 27px; font-size: 12px; padding: 4px 8px; }
+.preset-button { width: 100%; margin-bottom: 12px; }
+.lil-gui.root {
+  --font-family: var(--font-interface);
+  --font-family-mono: var(--font-detail);
+  --width: 100%; --background-color: #1a252a; --title-background-color: #29383e;
+  --text-color: #edf0e8; --widget-color: #304149; --hover-color: #3d555b;
+  --focus-color: #455c63; --number-color: #f0d4a7; --string-color: #e0c28d;
+  --font-size: 12px; --widget-height: 25px; --spacing: 6px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden;
+}
+.hint { color: var(--muted); font: 13px/1.4 var(--font-detail); margin: 14px 0 18px; min-height: 3em; }
+.scene-metrics { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 15px; font: 13px var(--font-detail); }
+.scene-metrics div { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.scene-metrics strong { color: #e6e9de; font-variant-numeric: tabular-nums; }
+.back-link { display: inline-block; margin-top: 23px; font-size: 12px; }
+.status-bar { justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); padding: 9px 16px; font: 13px var(--font-detail); min-height: 38px; }
+#status { color: #d7e4d7; }
+#status.error { color: #ffc9b5; }
+.camera-hint { color: var(--muted); white-space: nowrap; }
+kbd { background: #263338; border: 1px solid var(--line); border-radius: 3px; padding: 1px 4px; color: #eee0c2; }
+dialog { width: min(410px, calc(100% - 32px)); padding: 24px; background: var(--panel); color: inherit; border: 1px solid #697777; border-radius: 8px; }
+dialog::backdrop { background: #0a121abe; }
+dialog form, dialog label { display: grid; gap: 7px; }
+dialog form { gap: 16px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.loading { display: grid; min-height: 100dvh; place-items: center; padding: 24px; color: #f2e1bc; text-align: center; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 780px) {
+  .toolbar { flex-wrap: wrap; padding: 12px; gap: 12px; }
+  .documents { flex: 1; }
+  .documents input { width: 100%; min-width: 100px; flex: 1; }
+  .workspace { grid-template-columns: minmax(0, 1fr) 240px; }
+  .camera-hint span { display: none; }
+}
+@media (max-width: 580px) {
+  .editor { height: auto; }
+  .workspace { grid-template-columns: 1fr; grid-template-rows: 58dvh auto; }
+  .panel { border-left: 0; border-top: 1px solid var(--line); }
+  .camera-hint { display: none; }
+}
+body { -webkit-user-select: none; user-select: none; }
+input:not([type=checkbox]), textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+.npc-tool { display: grid; gap: 7px; padding: 8px 0; }
+.npc-tool[hidden], #npc-options[hidden] { display: none; }
+.npc-tool > label { display: grid; gap: 3px; }
+.npc-tool select { width: 100%; font: inherit; }
+.npc-tool-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#npc-status { margin: 0; }
+#npc-options { min-width: 0; margin: 0; }
+#npc-options label { display: flex; align-items: center; gap: 7px; }
+.quest-tool form, .quest-tool fieldset, .quest-tool label { display: grid; gap: 5px; }
+.quest-tool fieldset { margin: 0; min-width: 0; }
+.quest-tool input, .quest-tool textarea { width: 100%; min-width: 0; font: inherit; }
+.quest-tool textarea { resize: vertical; }
+#quest-selection, #npc-options legend { font-family: var(--font-quest); }
+.quest-tool textarea, #quest-edit-status, #npc-status { font-family: var(--font-detail); }
+.quest-reward-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#quest-edit-status { margin: 0; }
+#quest-edit-status.error { color: #ffb49d; }

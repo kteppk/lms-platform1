@@ -1,0 +1,39 @@
+@font-face {
+  font-family: "WoW SlF KG";
+  src: url("./wowslfkg_bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fritz Quadrata Cyrillic";
+  src: url("./fritzquadratacyrillic.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Morpheus Cyrillic";
+  src: url("./morpheusalt1cyr.otf") format("opentype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Arial Narrow Game";
+  src: url("./arial_narrow_7.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --font-display: "WoW SlF KG", "Fritz Quadrata Cyrillic", Georgia, serif;
+  --font-interface: "Fritz Quadrata Cyrillic", Georgia, "Arial Narrow Game", serif;
+  --font-quest: "Morpheus Cyrillic", "Fritz Quadrata Cyrillic", Georgia, serif;
+  --font-detail: "Arial Narrow Game", "Arial Narrow", Arial, sans-serif;
+  --font-symbol: "Segoe UI Symbol", system-ui, sans-serif;
+}

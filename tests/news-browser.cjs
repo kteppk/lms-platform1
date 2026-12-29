@@ -23,7 +23,7 @@ module.exports=async({admin,teacher,student,other,stamp,outputDir})=>{
  assert.equal((await rpc(student,'listNotifications')).data.unreadCount,before,'posting news does not broadcast notifications');
  for(const p of [student,teacher]){
   await nav(p,'home');await p.getByRole('button',{name:'Действия с новостями',exact:true}).click();await p.getByRole('button',{name:'Обновить новости',exact:true}).click();await p.locator('[data-news-feed="all"]').getByRole('heading',{name:site,exact:true}).waitFor();
-  const article=p.locator('[data-news-feed="all"] .news-article').filter({has:p.getByRole('heading',{name:college,exact:true})});await article.waitFor();await article.locator('summary').click();assert.equal(await article.locator('.news-full .news-body').textContent(),body);assert.equal(await article.locator('script').count(),0);assert.equal(await article.locator('.news-tag').textContent(),'Новости техникума');assert.equal(await p.locator('.news-article').filter({has:p.getByRole('heading',{name:site,exact:true})}).locator('.news-tag').textContent(),'Новости сайта');
+  const article=p.locator('[data-news-feed="all"] .news-article').filter({has:p.getByRole('heading',{name:college,exact:true})});await article.waitFor();await article.locator('summary').click();assert.equal(await article.locator(':scope > .news-body').evaluate(node=>node.cloneNode(true).textContent.replace(/…$/,''))+(await article.locator('.news-full .news-body').textContent()),body);assert.equal(await article.locator('script').count(),0);assert.equal(await article.locator('.news-tag').textContent(),'Новости техникума');assert.equal(await p.locator('.news-article').filter({has:p.getByRole('heading',{name:site,exact:true})}).locator('.news-tag').textContent(),'Новости сайта');
  }
  const post=(await rpc(admin,'listNews',{channel:'site'})).data.rows.find(n=>n.title===site);
  await nav(admin,'announcements');await admin.locator('.news-article').filter({has:admin.getByRole('heading',{name:site,exact:true})}).locator('[data-action-menu-toggle]').click();await admin.locator('.news-article').filter({has:admin.getByRole('heading',{name:site,exact:true})}).getByRole('button',{name:'Редактировать',exact:true}).click();await admin.locator('#newsBody').fill('Исправленный текст.');await admin.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
@@ -36,6 +36,7 @@ module.exports=async({admin,teacher,student,other,stamp,outputDir})=>{
  const subject=(await rpc(teacher,'saveSubject',{title,description})).data;assert.ok(subject.id);
  for(const p of [teacher,student]){
   await nav(p,'subjects');await p.locator('#subjectSearch').waitFor();
+  if(p===student)await p.getByRole('link',{name:'Все предметы',exact:true}).click();
   await p.locator('[data-subject-search]').filter({has:p.getByRole('heading',{name:title,exact:true})}).waitFor();
   await p.locator('#subjectSearch').fill('емкая ДИСЦИПЛИНА');
   const card=p.locator('[data-subject-search]:visible');assert.equal(await card.count(),1);assert.equal(await card.getByRole('heading',{name:title,exact:true}).count(),1);
@@ -58,7 +59,15 @@ module.exports=async({admin,teacher,student,other,stamp,outputDir})=>{
   const form=new FormData();form.append('cacheControl','3600');form.append('',file,'old.pdf');const uploaded=await fetch(new URL(grant.url,lmsBaseUrl),{method:'PUT',headers:{'x-upsert':'false'},body:form});if(!uploaded.ok)throw Error('PDF upload failed');
   await callFunction('createMaterial',{kind:'books',title:pdfTitle,author:'Автор пособия',description:'Существующий учебный PDF',files:[grant.path],fileNames:['old.pdf']});
  },{pdfTitle,subjectId:subject.id});
- for(const p of [teacher,student]){await nav(p,'lectures');const card=p.locator('#content .item').filter({has:p.getByRole('heading',{name:pdfTitle,exact:true})});await card.waitFor();const url=await card.getByRole('link',{name:'Открыть PDF',exact:true}).getAttribute('href');assert.equal((await p.request.get(url)).status(),200);}
+ await nav(teacher,'lectures');
+ const teacherBook=teacher.locator('#content .item').filter({has:teacher.getByRole('heading',{name:pdfTitle,exact:true})});
+ const pdfUrl=await teacherBook.getByRole('link',{name:'Открыть PDF',exact:true}).getAttribute('href');
+ assert.equal((await teacher.request.get(pdfUrl)).status(),200);
+ await nav(student,'lectures');
+ await student.getByRole('button',{name:'Все доступные',exact:true}).click();
+ const studentBook=student.locator('.student-material-row').filter({has:student.getByRole('heading',{name:pdfTitle,exact:true})});
+ const [download]=await Promise.all([student.waitForEvent('download'),studentBook.getByRole('button',{name:'Скачать',exact:true}).click()]);
+ assert.equal(await download.failure(),null);
  await nav(admin,'accounts');await admin.locator('.registration-totals strong').first().waitFor();assert.equal(Number(await admin.locator('.registration-totals strong').first().textContent()),totals.total);await admin.locator('.registration-months summary').click();assert.equal(await admin.locator('.registration-months tbody tr').count(),6);
  if(outputDir){fs.mkdirSync(outputDir,{recursive:true});await admin.screenshot({path:path.join(outputDir,'registrations-desktop.png'),fullPage:true});}
  for(const [role,p] of [['admin',admin],['teacher',teacher],['student',student]]){

@@ -1,4 +1,5 @@
-body > header { padding-block: 9px; min-height: 0; }
+body > header { position: sticky; top: 0; z-index: 25; padding-block: 9px; min-height: 0; }
+html { scroll-padding-top: 70px; }
 body > header .brand-mark { flex-basis: 36px; height: 36px; font-size: 25px; }
 @media (max-width: 1024px) {
   body.has-mobile-navigation > header { min-height: 0; padding-block: calc(6px + env(safe-area-inset-top, 0px)) 6px; }
@@ -47,34 +48,293 @@ header .profile-link .account-header-avatar { border-radius: 50%; width: 42px; h
 header .profile-menu > :is(a, button) { display: block; width: 100%; text-align: start; box-sizing: border-box; padding: 10px; min-height: 44px; color: var(--ink); background: transparent; border: 0; text-decoration: none; }
 header .profile-menu > :is(a, button):hover { background: var(--lavender); }
 header .profile-menu > .profile-menu-logout { color: var(--danger); }
-@media (min-width:1025px) { body > header:has(:is(.profile-menu, .notice-popover):not([hidden])) { position: relative; z-index: 25; } }
 .news-masthead { padding-block: 18px 20px; }
 .news-masthead .page-heading { flex-wrap: wrap; gap: 8px 12px; }
 .news-heading-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
 .news-heading-actions .news-composer-button { width: auto; min-height: 44px; }
 .profile-heading > div { min-width: 0; }
-.teacher-grid .teacher-card {
-  display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px;
-  padding: 14px; align-items: start; text-align: start;
-}
-.teacher-card > .avatar, .profile-heading > .avatar {
+.profile-heading > .avatar {
   border-radius: 50%; object-fit: cover; margin: 0;
 }
-.teacher-card > .avatar { width: 54px; height: 54px; font-size: 1rem; }
-.teacher-card-details h3 { margin: 0 0 5px; }
-.teacher-card-details p { margin: 0 0 5px; }
-.teacher-card-subjects {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  overflow: hidden; overflow-wrap: anywhere; color: var(--muted); font-size: .875rem;
+.teacher-directory-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: clamp(14px, 2vw, 22px);
 }
-.teacher-card-details button { min-height: 44px; margin: 3px 0 0; }
+.teacher-directory-grid .teacher-card {
+  --teacher-paper: #f7f2e8;
+  --teacher-ink: #2c251f;
+  --teacher-accent: #4a5638;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d8cec1;
+  border-radius: 14px !important;
+  background: var(--teacher-paper);
+  color: var(--teacher-ink);
+  text-decoration: none;
+  transition: transform .18s ease-out, border-color .18s ease-out;
+}
+.teacher-directory-grid .teacher-card:focus-visible {
+  outline: 3px solid var(--teacher-accent);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .teacher-directory-grid .teacher-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--teacher-accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .teacher-directory-grid .teacher-card { transition: none; }
+  .teacher-directory-grid .teacher-card:hover { transform: none; }
+}
+.teacher-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(12.5rem, 23vw, 16rem);
+  flex: none;
+  overflow: hidden;
+  background: #dce3d3;
+  color: #7b8a71;
+}
+.teacher-portrait[data-tone="1"] { background: #e3e4d0; color: #7d825d; }
+.teacher-portrait[data-tone="2"] { background: #eaddd1; color: #927761; }
+.teacher-portrait-placeholder {
+  display: block;
+  width: min(54%, 8.75rem);
+  height: auto;
+  margin-block-end: 4%;
+}
+.teacher-portrait-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+  opacity: 0;
+}
+.teacher-portrait.has-photo .teacher-portrait-placeholder { visibility: hidden; }
+.teacher-portrait.has-photo .teacher-portrait-photo { opacity: 1; }
+.teacher-portrait::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 26%;
+  background: linear-gradient(to bottom, rgb(247 242 232 / 0), rgb(247 242 232 / .35) 56%, var(--teacher-paper));
+  pointer-events: none;
+}
+.teacher-card-details {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding: 10px 16px 14px;
+  background: var(--teacher-paper);
+  overflow-wrap: anywhere;
+}
+.teacher-directory-grid .teacher-card-details h3 {
+  margin: 0;
+  font-family: var(--serif, Georgia, serif);
+  font-size: clamp(1.25rem, 1rem + .65vw, 1.55rem);
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--teacher-ink);
+}
+.teacher-card-position { margin: 6px 0 0; font-size: .875rem; line-height: 1.4; }
+.teacher-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  color: var(--teacher-accent);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.teacher-card-chevron { font-size: 1.7rem; font-weight: 400; line-height: .85; }
+.teacher-profile {
+  --teacher-profile-paper: #f7f2e8;
+  --teacher-profile-ink: #2c251f;
+  --teacher-profile-olive: #4a5638;
+  --teacher-profile-portrait-size: 140px;
+  color: var(--teacher-profile-ink);
+  overflow-wrap: anywhere;
+}
+.teacher-profile .teacher-profile-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 4px;
+  color: var(--teacher-profile-olive);
+  text-underline-offset: .22em;
+}
+.teacher-profile .teacher-profile-hero {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--teacher-profile-paper);
+}
+.teacher-profile .teacher-profile-cover {
+  height: clamp(90px, 11vw, 122px);
+  background: radial-gradient(ellipse at 68% 96%, #cbd0af 0%, transparent 65%),
+    linear-gradient(112deg, #61704e, #929c73 55%, #c3c9aa);
+}
+.teacher-profile .teacher-profile-identity {
+  display: grid;
+  grid-template-columns: var(--teacher-profile-portrait-size) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  padding: 18px 22px 22px;
+}
+.teacher-profile .teacher-profile-portrait {
+  box-sizing: border-box;
+  width: var(--teacher-profile-portrait-size);
+  height: var(--teacher-profile-portrait-size);
+  margin-top: -76px;
+  border: 5px solid var(--teacher-profile-paper);
+  border-radius: 50%;
+}
+.teacher-profile .teacher-profile-portrait::after { content: none; }
+.teacher-profile .teacher-profile-portrait .teacher-portrait-placeholder { margin: 0; }
+.teacher-profile .teacher-profile-summary { min-width: 0; }
+.teacher-profile .teacher-profile-summary h2 {
+  margin: 0;
+  font-size: clamp(1.7rem, 3.2vw, 2.45rem);
+  line-height: 1.15;
+  color: var(--teacher-profile-ink);
+}
+.teacher-profile .teacher-profile-position,
+.teacher-profile .teacher-profile-experience { margin: 6px 0 0; }
+.teacher-profile .teacher-profile-experience { color: #5d554b; font-size: .9rem; }
+.teacher-profile .teacher-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.teacher-profile .teacher-profile-actions button { min-height: 44px; max-width: 100%; white-space: normal; }
+.teacher-profile .teacher-profile-primary { color: var(--teacher-profile-paper); background: var(--teacher-profile-olive); border-color: var(--teacher-profile-olive); }
+.teacher-profile .teacher-profile-primary:hover { background: #39432c; border-color: #39432c; }
+.teacher-profile .teacher-profile-section { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); }
+.teacher-profile .teacher-profile-section h3 { margin: 0 0 10px; }
+.teacher-profile #teacherProfileSubjects { scroll-margin-top: 90px; }
+.teacher-profile .teacher-profile-subjects { list-style: none; margin: 0; padding: 0; }
+.teacher-profile .teacher-profile-subjects li + li { border-top: 1px solid var(--line); }
+.teacher-profile .teacher-profile-subjects a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--teacher-profile-paper);
+  color: var(--teacher-profile-ink);
+  text-decoration: none;
+}
+.teacher-profile .teacher-profile-subjects a:hover { background: #ecebdc; }
+.teacher-profile .teacher-profile-open { font-size: .875rem; color: var(--teacher-profile-olive); }
+.teacher-profile .teacher-profile-text-button {
+  margin-top: 4px;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--teacher-profile-olive);
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.teacher-profile .teacher-profile-fact + .teacher-profile-fact { margin-top: 14px; }
+.teacher-profile .teacher-profile-fact h4 { margin: 0 0 5px; }
+.teacher-profile .teacher-profile-fact p { margin: 0; white-space: pre-wrap; }
+.teacher-profile .teacher-profile-fact p + p { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.teacher-profile #teacherProfileDocuments { display: flex; align-items: baseline; gap: 8px; }
+.teacher-profile .teacher-profile-count {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e2e8d8;
+  color: var(--teacher-profile-olive);
+  font: 600 .85rem/1.5 system-ui, sans-serif;
+  vertical-align: middle;
+}
+.teacher-profile :is(a, button, #teacherProfileSubjects):focus-visible { outline: 2px solid var(--teacher-profile-olive); outline-offset: 3px; }
+@media (max-width: 1024px) {
+  .teacher-profile { --teacher-profile-portrait-size: 96px; }
+  .teacher-profile .teacher-profile-identity { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 14px 14px; }
+  .teacher-profile .teacher-profile-portrait { margin-top: -53px; }
+  .teacher-profile .teacher-profile-summary h2 { font-size: clamp(1.45rem, 6.6vw, 1.8rem); }
+  .teacher-profile .teacher-profile-actions { display: grid; justify-items: start; }
+  .teacher-profile .teacher-profile-subjects a { gap: 6px; }
+  .teacher-profile .document-list { grid-template-columns: minmax(0, 1fr); }
+}
 .news-photos, .news-photo-editor-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin: 16px 0; }
-.news-photos a:only-child { grid-column: 1/-1; }
-.news-photos a { display: block; background: var(--paper); overflow: hidden; }
-.news-photos img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: contain; max-height: 420px; }
+.news-photos { justify-items: start; align-items: center; }
+.news-photos > a:last-child:nth-child(odd) { grid-column: 1/-1; }
+.news-photos > a { display: block; max-width: 100%; min-width: 0; border-radius: 8px; }
+.news-photos img, .news-photo-editor-list img { display: block; width: auto; height: auto; max-width: 100%; border-radius: 8px; }
+.news-photos img { max-height: 420px; }
+html:has(.news-photo-viewer[open]) { overflow: hidden; overscroll-behavior: none; }
+dialog.news-photo-viewer {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+}
+dialog.news-photo-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+dialog.news-photo-viewer[open]:has(.news-photo-viewer-controls) { grid-template-rows: auto minmax(0, 1fr) auto; }
+.news-photo-viewer::backdrop { background: #191613f2; }
+.news-photo-viewer .ui-icon-button.icon-close {
+  justify-self: end;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  color: #a73228;
+  background: #fff7ed;
+}
+.news-photo-viewer .ui-icon-button.icon-close:hover { background: #f5dfd4; }
+.news-photo-viewer .ui-icon-button.icon-close:focus-visible { outline: 2px solid #fff7ed; outline-offset: 3px; }
+.news-photo-viewer-frame { position: relative; min-width: 0; min-height: 0; }
+.news-photo-viewer:has(.news-photo-viewer-controls) .news-photo-viewer-frame { touch-action: pan-y pinch-zoom; }
+.news-photo-viewer-frame > img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  color: #fff7ed;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px #0005;
+}
+.news-photo-viewer-controls { display: flex; justify-content: center; align-items: center; gap: 12px; color: #fff7ed; }
+.news-photo-viewer-controls .ui-icon-button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  color: #2c251f;
+  background: #fff7ed;
+  font: 1.65rem/1 system-ui, sans-serif;
+}
+.news-photo-viewer-controls .ui-icon-button:hover { background: #f5dfd4; }
+.news-photo-viewer-controls .ui-icon-button:focus-visible { outline: 2px solid #fff7ed; outline-offset: 3px; }
+.news-photo-viewer-count { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .news-photo-editor { margin: 16px 0; padding: 12px; border: 1px solid var(--line); }
 .news-photo-editor legend { padding: 0 5px; font-weight: 600; }
 .news-photo-editor-list article { display: grid; gap: 6px; align-content: start; }
-.news-photo-editor-list img { width: 100%; height: 108px; object-fit: contain; background: var(--bg); }
+.news-photo-editor-list img { max-height: 108px; margin-inline: auto; }
 .news-photo-editor-list button { min-height: 44px; }
 .news-photo-error { color: var(--danger); }
+
+.news-article:has(> .news-full[open]) > .news-body .news-preview-ellipsis { display: none; }

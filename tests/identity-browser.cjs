@@ -6,13 +6,19 @@ module.exports=async({admin,teacher,student,other,stamp,outputDir})=>{
   const rpc=(page,action,data={})=>page.evaluate(([a,d])=>callFunction(a,d).then(data=>({data}),e=>({code:e.code,message:e.message})),[action,data]);
   const nav=async(page,tab)=>page.evaluate(tab=>document.querySelector('.tabs [data-tab="'+tab+'"]').click(),tab);
   const home=page=>page.getByRole('heading',{name:'Главная',exact:true});
-  await nav(student,'profile');await student.locator('#profileFirstName').waitFor();
+  const nameEditor=async page=>{
+    const editor=page.locator('#editProfileName');
+    await editor.waitFor();
+    if(!await editor.evaluate(element=>element.open))await editor.locator('summary').click();
+    await page.locator('#profileFirstName').waitFor();
+  };
+  await nav(student,'profile');await nameEditor(student);
   const initial=(await rpc(student,'profile')).data;assert.equal(initial.nameConfirmed,true);assert.equal(initial.needsNameReview,false);
   assert.equal(await student.locator('#profileFirstName').inputValue(),initial.firstNameRaw);
   await student.locator('#profileFirstName').fill('йоан');await student.locator('#profileLastName').fill('Салчак-оол');await student.locator('#profilePatronymic').fill('');
   await student.getByRole('button',{name:'Сохранить ФИО',exact:true}).click();
   await student.locator('#userName').filter({hasText:'Салчак-оол йоан'}).waitFor();
-  await student.reload();await home(student).waitFor();await nav(student,'profile');await student.locator('#profileFirstName').waitFor();
+  await student.reload();await home(student).waitFor();await nav(student,'profile');await nameEditor(student);
   assert.equal(await student.locator('#profileFirstName').inputValue(),'йоан');assert.equal(await student.locator('#profilePatronymic').inputValue(),'');
   const saved=(await rpc(student,'profile')).data;assert.equal(saved.patronymicStatus,'unknown');assert.equal(saved.needsNameReview,false);
   await student.locator('#profileLastName').fill('123😀');await student.getByRole('button',{name:'Сохранить ФИО',exact:true}).click();
@@ -23,9 +29,10 @@ module.exports=async({admin,teacher,student,other,stamp,outputDir})=>{
   await student.waitForFunction(()=>document.querySelector('#toastRegion')?.textContent.includes('ФИО сохранено'));
   const absent=(await rpc(student,'profile')).data;assert.equal(absent.patronymicStatus,'absent');assert.equal(absent.patronymicRaw,null);
   await rpc(student,'updateMyProfile',{firstNameRaw:'Юрий',lastNameRaw:'Салчак-оол',patronymicRaw:null,patronymicStatus:'absent',nameRevision:absent.nameRevision});
+  await nameEditor(student);
   await student.locator('#profileFirstName').fill('Не сохранять');await student.getByRole('button',{name:'Сохранить ФИО',exact:true}).click();
   await student.locator('#status').filter({hasText:'уже изменены'}).waitFor();assert.equal(await student.locator('#profileFirstName').inputValue(),'Не сохранять');
-  await nav(student,'home');await home(student).waitFor();await nav(student,'profile');await student.locator('#profileFirstName').waitFor();
+  await nav(student,'home');await home(student).waitFor();await nav(student,'profile');await nameEditor(student);
   assert.equal(await student.locator('#profileFirstName').inputValue(),'Юрий');
   console.log('PASS structured names: raw spelling, initial й, optional/absent patronymic, reload persistence, invalid input and stale-write recovery');
 
@@ -47,7 +54,7 @@ module.exports=async({admin,teacher,student,other,stamp,outputDir})=>{
     for(const [role,page] of [['admin',admin],['teacher',teacher],['student',student]]){
       await page.setViewportSize({width:1440,height:1000});await nav(page,'home');await home(page).waitFor();await page.locator('#toastRegion').evaluate(e=>e.replaceChildren());
       await page.screenshot({path:path.join(outputDir,role+'-home.png'),fullPage:true});
-      await page.setViewportSize({width:390,height:844});await nav(page,'profile');await page.locator('#profileFirstName').waitFor();
+      await page.setViewportSize({width:390,height:844});await nav(page,'profile');await nameEditor(page);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:path.join(outputDir,role+'-profile-mobile.png'),fullPage:true});
     }
   }

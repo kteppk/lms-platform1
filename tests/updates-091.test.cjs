@@ -42,17 +42,19 @@ test('schedule export is a scoped public snapshot without account or mutation fi
  global.ResultsExport=require('../results-export.js');const output=require('../schedule-export.js');const book=output.workbook({...data,groups:[...data.groups,{group:{...g,name:'Н 9-01'},cells:[{weekday:1,lesson_number:1,status:'lesson',title:'=HYPERLINK("bad")',teacher_label:'<Имя>'}]}]});
  const zip=Buffer.from(await book.arrayBuffer());let offset=0,parts={};while(zip.readUInt32LE(offset)===0x04034b50){const size=zip.readUInt32LE(offset+18),nl=zip.readUInt16LE(offset+26),el=zip.readUInt16LE(offset+28),name=zip.subarray(offset+30,offset+30+nl).toString(),start=offset+30+nl+el;parts[name]=zip.subarray(start,start+size).toString();offset=start+size;}
  assert.ok(parts['xl/workbook.xml'].includes('Н 9-01 2'));assert.ok(parts['xl/worksheets/sheet2.xml'].includes('=HYPERLINK'));assert.equal(parts['xl/worksheets/sheet2.xml'].includes('<f>'),false);assert.ok(parts['[Content_Types].xml'].includes('http://schemas.openxmlformats.org/package/2006/content-types'));
- assert.equal(output.timeLabel('08:00:00','09:35:00'),'08:00–08:45 · перерыв 5 мин · 08:50–09:35');
+ assert.equal(output.timeLabel('08:00:00','09:35:00'),'08:00–09:35');
  delete global.ResultsExport;
 });
 test('lesson reminders require acknowledgement/device opt-in, deduplicate, and discard cancelled classes',async()=>{
  await assert.rejects(rpc('set_lesson_reminder',['student',g.id,true,false]),{code:'22023'});
  await assert.rejects(rpc('set_lesson_reminder',['student',g.id,true,true]),{code:'22023'});
  await rpc('save_push_device',['student','https://fcm.googleapis.com/fcm/send/test','key','auth',false,false,true]);await rpc('set_lesson_reminder',['student',g.id,true,true]);
- const c=(await db.query('select * from weekly_schedule_cells where group_id=$1 and lesson_number=1',[g.id])).rows[0];await rpc('save_schedule_cell',['admin',g.id,1,1,c.id,c.revision,{status:'lesson',title:'Право',startsAt:'08:00',endsAt:'09:35'}]);
+ const c=(await db.query('select * from weekly_schedule_cells where group_id=$1 and lesson_number=1',[g.id])).rows[0];await rpc('save_schedule_cell',['admin',g.id,1,1,c.id,c.revision,{status:'lesson',title:'Право',room:'17',startsAt:'08:00',endsAt:'09:35'}]);
  const before=(await db.query("select count(*)::int n from notifications where category='lesson'")).rows[0].n;assert.equal(await rpc('enqueue_lesson_reminders',['2028-01-03T00:55:00Z']),1);assert.equal(await rpc('enqueue_lesson_reminders',['2028-01-03T00:55:20Z']),0);
  assert.equal((await db.query("select count(*)::int n from notifications where category='lesson'")).rows[0].n,before+1);
- const rows=(await db.query("select recipient_id,context from notifications where category='lesson'")).rows;assert.equal(rows[0].recipient_id,'student');assert.ok(rows[0].context.expiresAt);
+ const rows=(await db.query("select recipient_id,title,body,context from notifications where category='lesson'")).rows;assert.equal(rows[0].recipient_id,'student');assert.ok(rows[0].context.expiresAt);
+ assert.equal(`${rows[0].title} ${rows[0].body}`,'Через 5 минут: Право. Начало в 08:00, кабинет 17.');
+ const [delivery]=await rpc('claim_browser_push');assert.equal(delivery.payload.title,rows[0].title);assert.equal(delivery.payload.body,rows[0].body);
  const current=(await db.query('select * from weekly_schedule_cells where id=$1',[c.id])).rows[0];await rpc('save_schedule_cell',['admin',g.id,1,1,c.id,current.revision,{status:'free'}]);assert.equal((await rpc('claim_browser_push')).length,0);
  assert.equal((await db.query("select state from push_deliveries j join notifications n on n.id=j.notification_id where n.category='lesson'")).rows[0].state,'dead');
  await rpc('set_lesson_reminder',['student',g.id,false,false]);assert.equal(await rpc('enqueue_lesson_reminders',['2028-01-10T00:55:00Z']),0);
@@ -62,7 +64,9 @@ test('expired and unsubscribed reminders are neither delivered nor returned as u
  const current=(await db.query('select * from weekly_schedule_cells where group_id=$1 and lesson_number=1',[g.id])).rows[0];
  await rpc('save_schedule_cell',['admin',g.id,1,1,current.id,current.revision,{status:'lesson',title:'Право',startsAt:'08:00',endsAt:'09:35'}]);
  await rpc('enqueue_lesson_reminders',['2028-01-10T00:55:00Z']);
- const expired=(await db.query("select id from notifications where category='lesson' order by created_at desc,id desc limit 1")).rows[0].id;
+ const notice=(await db.query("select id,body from notifications where category='lesson' order by created_at desc,id desc limit 1")).rows[0];
+ assert.equal(notice.body,'Право. Начало в 08:00.');
+ const expired=notice.id;
  await db.query("update notifications set context=jsonb_set(context,'{expiresAt}',to_jsonb((now()-interval '1 second')::text)) where id=$1",[expired]);
  assert.equal((await rpc('claim_browser_push')).length,0);assert.equal((await rpc('notification_feed',['student',0])).rows.some(n=>n.id===expired),false);
  await rpc('enqueue_lesson_reminders',['2028-01-17T00:55:00Z']);await rpc('set_lesson_reminder',['student',g.id,false,false]);

@@ -4,12 +4,14 @@ const Subscriptions=(()=>{
  function control(group,sub){const active=!!sub,title=active?'Отписаться от расписания':'Подписаться на расписание';return `<button type="button" class="subscription-bell${active?' is-subscribed':''}" data-sub-action="group" data-group="${e(group.id)}" ${active?`data-id="${e(sub.id)}"`:''} aria-pressed="${active}" aria-label="${title} группы ${e(group.name)}" title="${title}">${bell(active)}</button>`;}
  function init(profile){person=profile;}
  async function groupPanel(root,group){
-  panels.set(root,{group});root.dataset.subGroupPanel='true';
+  const panel={group,markup:panels.get(root)?.markup};panels.set(root,panel);root.dataset.subGroupPanel='true';
   try{
-   const own=await callFunction('listNotificationSubscriptions');if(!root.isConnected)return;
+   const own=await callFunction('listNotificationSubscriptions');if(!root.isConnected||panels.get(root)!==panel)return;
    const sub=own.find(s=>s.scope==='group'&&s.group_id===group.id);
-   root.innerHTML=`<div class="schedule-subscribe-line"><div><strong>Уведомления об этом расписании</strong><p>${sub?'Подписка на группу включена.':'Подпишитесь на изменения вашей группы.'}</p></div>${control(group,sub)}</div><details class="schedule-subscription-help"><summary>Как работают уведомления</summary><ul><li>Колокольчик включает подписку только на выбранную группу. Красный перечёркнутый колокольчик означает, что подписка включена; нажмите его повторно, чтобы отписаться.</li><li>Изменения предмета, преподавателя, аудитории, времени и отмены пар появляются в разделе «Уведомления» на сайте. События до подписки не рассылаются.</li><li>Расписание обновляется после сохранения изменений администратором. Кнопка «Обновить» проверяет свежую версию. При слабом интернете ориентируйтесь на дату сохранённой копии.</li></ul></details>`;
-  }catch{if(root.isConnected)root.innerHTML='<p>Не удалось загрузить состояние подписки.</p><button type="button" class="secondary" data-sub-action="group-retry">Повторить</button>';}
+   const markup=control(group,sub);
+   if(markup===panel.markup)return;
+   root.innerHTML=panel.markup=markup;
+  }catch{if(root.isConnected&&panels.get(root)===panel&&!panel.markup)root.innerHTML='<p>Не удалось загрузить состояние подписки.</p><button type="button" class="secondary" data-sub-action="group-retry">Повторить</button>';}
  }
  async function render(root){
   settingsRoot=root;const token=++settingsToken;root.innerHTML='<h2>Мои подписки</h2><p role="status">Загрузка…</p>';
@@ -31,5 +33,8 @@ const Subscriptions=(()=>{
   try{await callFunction('addNotificationSubscription',{scope:'group',groupId:form.querySelector('#subGroup').value});await refresh();Portal.toast('Вы подписались на расписание','Изменения выбранной группы появятся в разделе «Уведомления».','success');}
   catch(error){Portal.toast('Подписка не сохранена',error.message,'danger');}finally{button.disabled=false;}
  });
- return {init,render,groupPanel};
+ function groupHelp(){
+  return '<details class="schedule-subscription-help"><summary>Как работают уведомления</summary><ul><li>Колокольчик включает подписку только на выбранную группу. Красный перечёркнутый колокольчик означает, что подписка включена. Нажмите его повторно, чтобы отписаться.</li><li>Правки объединяются в одно уведомление на группу. Оно приходит примерно через 30 минут после последней правки.</li><li>Расписание обновляется сразу после сохранения. При слабом интернете ориентируйтесь на дату сохранённой копии.</li></ul></details>';
+ }
+ return {init,render,groupPanel,groupHelp};
 })();

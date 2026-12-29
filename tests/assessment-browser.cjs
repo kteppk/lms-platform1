@@ -88,7 +88,8 @@ module.exports = async function verifyAssessment({ teacher, student, other, crea
   assert.equal((await rpc(other,'reviewResult',{resultId:first.id,revision:1,grades:{1:1,2:1},feedback:''})).code,'not-found');
   assert.equal((await rpc(teacher,'reviewResult',{resultId:first.id,revision:0,grades:{1:1,2:1},feedback:''})).code,'conflict');
   await tab(student,'Мои результаты');
-  await student.locator('#resultTestSelect').selectOption(testId);
+  const card=student.locator('[data-grade="test"][data-id="'+testId+'"]');
+  if(await card.getAttribute('aria-expanded')==='false')await card.click();
   const result=student.locator('[data-result-id="'+first.id+'"]');
   await result.getByText('2 / 3',{exact:true}).waitFor();
   await result.getByRole('button',{name:'Посмотреть',exact:true}).click();

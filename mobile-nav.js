@@ -29,9 +29,9 @@ const MobileNavigation = (() => {
   }
 
   function sync() {
-    const selected = document.querySelector('main > .tabs [data-tab].active');
-    if (!selected || !bar) return;
-    const tab = selected.dataset.tab;
+    const selected = document.querySelector('.tabs [data-tab].active');
+    if (!bar) return;
+    const tab = selected?.dataset.tab;
     document.querySelectorAll('[data-mobile-tab]').forEach(button => {
       const current = button.dataset.mobileTab === tab;
       button.classList.toggle('active', current);
@@ -39,8 +39,9 @@ const MobileNavigation = (() => {
       else button.removeAttribute('aria-current');
     });
     const more = document.getElementById('mobileMore');
-    more.classList.toggle('active', !primaryTabs.includes(tab));
-    more.setAttribute('aria-label', (primaryTabs.includes(tab) ? 'Ещё: все разделы' : `Ещё: открыт раздел «${selected.dataset.chatLabel||selected.textContent.trim()}»`)+(chatUnread?`. В чате непрочитанных сообщений: ${chatUnread}`:''));
+    const inMore = Boolean(selected) && !primaryTabs.includes(tab);
+    more.classList.toggle('active', inMore);
+    more.setAttribute('aria-label', (inMore ? `Ещё: открыт раздел «${selected.dataset.chatLabel||selected.textContent.trim()}»` : 'Ещё: все разделы')+(chatUnread?`. В чате непрочитанных сообщений: ${chatUnread}`:''));
     if (activeTab && activeTab !== tab && mobile()) window.scrollTo({ top: 0, behavior: 'instant' });
     activeTab = tab;
   }
@@ -57,11 +58,11 @@ const MobileNavigation = (() => {
   function init(person, onNavigate) {
     if (document.getElementById('mobileNavigation')) return;
     navigate = onNavigate;
-    const tabs = [...document.querySelectorAll('main > .tabs button[data-tab]')];
+    const tabs = [...document.querySelectorAll('.tabs button[data-tab]')];
     if (!tabs.length) return;
     const has = tab => tabs.some(button => button.dataset.tab === tab);
-    primaryTabs = person.role==='guest'?['home','schedule']:has('accounts')?['home','accounts','schedule']:['home','subjects','schedule',has('journal')?'journal':'results'];
-    const labels = { home: 'Новости', subjects: 'Предметы', accounts: 'Админ панель', schedule: 'Расписание', results: 'Результаты', journal: 'Результаты' };
+    primaryTabs = person.role==='guest'?['home','schedule',...(has('teachers')?['teachers']:[])]:has('accounts')?['home','accounts','schedule']:['home','subjects','schedule',has('journal')?'journal':'results'];
+    const labels = { home: 'Новости', subjects: 'Предметы', accounts: 'Админ панель', schedule: 'Расписание', results: 'Результаты', journal: 'Результаты',teachers:'Педагоги' };
 
     bar = document.createElement('nav');
     bar.id = 'mobileNavigation';
@@ -77,11 +78,11 @@ const MobileNavigation = (() => {
     menu.className = 'mobile-menu';
     menu.setAttribute('aria-labelledby', 'mobileMenuTitle');
     menu.innerHTML = `<div class="mobile-menu-handle" aria-hidden="true"></div>
-      <div class="mobile-menu-heading"><div><p class="eyebrow">${{ guest:'Гостевой просмотр',curator:'Кабинет куратора-студента',student: 'Кабинет студента', teacher: 'Кабинет преподавателя', admin: 'Кабинет администратора' }[person.role]}</p><h2 id="mobileMenuTitle">Все разделы</h2></div>${ActionMenu.icon('close','Закрыть меню','data-mobile-action="close"','ui-icon-button icon-close')}</div>
+      <div class="mobile-menu-heading"><div><p class="eyebrow">${{ guest:'Гостевой просмотр',curator:'Кабинет сапёра',student: 'Кабинет студента', teacher: 'Кабинет преподавателя', admin: 'Кабинет администратора' }[person.role]}</p><h2 id="mobileMenuTitle">Все разделы</h2></div>${ActionMenu.icon('close','Закрыть меню','data-mobile-action="close"','ui-icon-button icon-close')}</div>
       <p id="mobileProfileName" class="mobile-profile-name"></p>
       <nav class="mobile-menu-grid" aria-label="Все разделы кабинета">${tabs.map(button => `<button type="button" data-mobile-tab="${button.dataset.tab}">${svg(button.dataset.tab === 'students' ? 'accounts' : button.dataset.tab)}<span>${escapeHtml(button.textContent.trim())}</span></button>`).join('')}</nav>
       <p class="site-version" data-site-version>Версия ${escapeHtml(SiteRelease.version)}</p>
-      ${person.role==='guest'?'<div class="mobile-menu-footer"><a class="guest-login" href="index.html">Войти / зарегистрироваться</a></div>':''}`;
+      ${person.role==='guest'?'<div class="mobile-menu-footer"><a class="guest-login" href="index.html">Войти</a></div>':''}`;
     document.body.append(menu);
 
     const profileButton = document.querySelector('.profile-link');

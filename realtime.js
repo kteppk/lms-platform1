@@ -26,14 +26,15 @@ const Realtime=(()=>{
  function start(value){if(person?.uid===value.uid&&person?.role===value.role&&source)return;stop();person=value;connect();}
  function watchGroup(value){value=value||null;if(group===value)return;group=value;if(person){stop();connect();}}
  function safe(root){if(!root?.isConnected||!visible()||!online())return false;if(document.querySelector('dialog[open]'))return false;
+  if(root.querySelector('[data-action-menu-toggle][aria-expanded="true"],[data-schedule-loading]'))return false;
   if(root.contains(document.activeElement)&&(document.activeElement.matches?.('input,textarea,[contenteditable="true"]')||document.activeElement.matches?.('select')&&document.activeElement.closest('form')))return false;
   return ![...root.querySelectorAll('form')].some(form=>{if(form.closest('[hidden]')||form.closest('dialog')&&!form.closest('dialog').open)return false;return dirty.has(form)||form.querySelector('[type="submit"]:disabled');});
  }
  async function flush(){if(flushing)return;flushing=true;try{for(const [key,job]of [...jobs]){
    if(!job.root.isConnected){jobs.delete(key);continue;}if(!safe(job.root))continue;jobs.delete(key);
-   const x=scrollX,y=scrollY,min=job.root.style.minHeight,filters=[...job.root.querySelectorAll('input[type="search"]')].map(n=>[n.id,n.value]);
+   const x=scrollX,y=scrollY,min=job.root.style.minHeight,filters=[...job.root.querySelectorAll('input[type="search"]')];
    job.root.style.minHeight=job.root.offsetHeight+'px';
-   try{await job.run();for(const [id,value]of filters){const node=id&&document.getElementById(id);if(node&&job.root.contains(node)){node.value=value;node.dispatchEvent(new Event('input',{bubbles:true}));}}if(job.options.scroll!==false)window.scrollTo(x,y);}
+   try{await job.run();for(const original of filters){const node=original.id&&document.getElementById(original.id);if(node&&job.root.contains(node)&&node.value!==original.value){node.value=original.value;node.dispatchEvent(new Event('input',{bubbles:true}));}}if(job.options.scroll!==false)window.scrollTo(x,y);}
    catch{/* Keep the last view; reconnection and fallback retry authoritative reads. */}
    finally{job.root.style.minHeight=min;}
   }}finally{flushing=false;}

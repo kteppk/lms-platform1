@@ -63,3 +63,9 @@
   background: #1a202c;
   border-radius: 6px;
 }
+.learning-fields{display:grid;gap:12px;min-width:0;border:0;padding:0}
+.learning-fields label{margin:0}
+.learning-fields :is(input:not([type=checkbox]),textarea){margin-top:6px}
+.learning-fields .check-label{margin-block:7px;overflow-wrap:anywhere}
+[data-learning-view][aria-pressed=true]{border-color:var(--accent);background:var(--lavender);color:var(--ink)}
+[data-learning-filter][hidden]{display:none}

@@ -19,8 +19,9 @@ test('chat counters are private, exclude own messages, and read positions never 
   await assert.rejects(rpc('read_curator_chat',[user,'0']),{code:'42501'});
  }
  const own=await rpc('send_curator_message',['curator','Своё сообщение','unread-own']);assert.equal((await rpc('curator_chat_summary',['curator'])).unreadCount,0);
- const first=await rpc('send_curator_message',['admin','Не сохранять текст в сводке','unread-first']);
- let summary=await rpc('curator_chat_summary',['curator']);assert.equal(summary.unreadCount,1);assert.equal(summary.latestIncoming.id,first.id);assert.equal(summary.latestIncoming.authorName,'Админ');assert.equal(JSON.stringify(summary).includes('Не сохранять текст'),false);
+ const first=await rpc('send_curator_message',['admin','Короткое сообщение','unread-first']);
+ const summary=await rpc('curator_chat_summary',['curator']);assert.equal(summary.unreadCount,1);
+ assert.deepEqual(summary.latestIncoming,{id:first.id,authorName:'Админ',preview:'Короткое сообщение'});
  assert.equal((await rpc('read_curator_chat',['curator',own.id])).unreadCount,1);
  assert.equal((await rpc('read_curator_chat',['curator',first.id])).unreadCount,0);
  assert.equal((await rpc('read_curator_chat',['curator','0'])).lastReadId,first.id);
@@ -107,14 +108,19 @@ test('chat notices and opted-in push stay private, skip the author, and respect 
  await assert.rejects(setup('student',true),{code:'42501'});
  assert.equal((await setup('admin',true)).chat,true);
  assert.equal((await setup('curator',true)).chat,true);
- const message=await rpc('send_curator_message',['admin','Закрытая переписка','notice-privacy']);
- await rpc('send_curator_message',['admin','Закрытая переписка','notice-privacy']);
+ const body='Закрытая\nпереписка  '+ 'я'.repeat(200);
+ const preview=('Закрытая переписка '+'я'.repeat(200)).slice(0,139)+'…';
+ const message=await rpc('send_curator_message',['admin',body,'notice-privacy']);
+ await rpc('send_curator_message',['admin',body,'notice-privacy']);
  const noticeFor=async user=>(await rpc('notification_feed',[user,0])).rows.filter(n=>n.category==='chat'&&n.context.messageId===message.id);
  const [notice]=await noticeFor('curator');assert.equal((await noticeFor('curator')).length,1);assert.equal(notice.destination,'curator-chat');assert.equal(notice.read,false);
+ assert.doesNotMatch(JSON.stringify(notice),/Закрытая/);
+ assert.deepEqual((await rpc('curator_chat_summary',['curator'])).latestIncoming,{id:message.id,authorName:'Админ',preview});
  for(const user of ['admin','teacher','student'])assert.deepEqual(await noticeFor(user),[]);
  const jobs=await rpc('claim_browser_push');assert.equal(jobs.length,1);assert.equal(jobs[0].endpoint,endpoint('curator'));
  assert.equal(jobs[0].payload.category,'chat');assert.equal(jobs[0].payload.destination,'curator-chat');
- assert.doesNotMatch(JSON.stringify(jobs),/Закрытая переписка/);
+ assert.equal(jobs[0].payload.title,'Чат сапёров · Админ');
+ assert.equal(jobs[0].payload.body,preview);
  await rpc('finish_browser_push',[jobs[0].id,jobs[0].lease,201]);
  const next=await rpc('send_curator_message',['admin','Прочитано до доставки','notice-read-before-push']);
  await rpc('read_curator_chat',['curator',next.id]);
@@ -125,7 +131,9 @@ test('chat notices and opted-in push stay private, skip the author, and respect 
  assert.equal((await rpc('claim_browser_push')).length,0);assert.deepEqual(await noticeFor('curator'),[]);
  await rpc('set_account_role',['admin','curator','curator','student']);
  await setup('curator',false);
- await db.exec("delete from push_devices where endpoint like '%/send/chat-%';delete from curator_chat_reads where user_id='curator';delete from curator_messages where client_id in('notice-privacy','notice-read-before-push','notice-role-revoked');");
+ await rpc('send_curator_message',['admin','Подписка выключена','notice-opted-out']);
+ assert.equal((await rpc('claim_browser_push')).length,0);
+ await db.exec("delete from push_devices where endpoint like '%/send/chat-%';delete from curator_chat_reads where user_id='curator';delete from curator_messages where client_id in('notice-privacy','notice-read-before-push','notice-role-revoked','notice-opted-out');");
 });
 
 test('unread migration is repeatable and never marks newer incoming messages as read',async()=>{
